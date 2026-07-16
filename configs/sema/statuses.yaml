@@ -1,0 +1,16 @@
+apiVersion: govflow/v1
+kind: IssueStatusList
+metadata: {name: sema-statuses}
+spec:
+  items:
+    - {name: Nova}
+    - {name: Em Triagem}
+    - {name: Em Elicitação}
+    - {name: Em Refinamento}
+    - {name: Pronta para Desenvolvimento}
+    - {name: Em Desenvolvimento}
+    - {name: Em Teste}
+    - {name: Em Homologação}
+    - {name: Implantada, is_closed: true}
+    - {name: Encerrada, is_closed: true}
+    - {name: Cancelada, is_closed: true}

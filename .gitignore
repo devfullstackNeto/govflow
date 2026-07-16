@@ -1,6 +1,52 @@
+# ==========================
+# Ambiente Python
+# ==========================
 .venv/
-__pycache__/
-*.pyc
+venv/
 .env
-.vscode/
+.env.*
+
+# ==========================
+# Configuração Local
+# ==========================
+config.yaml
+
+# ==========================
+# Python
+# ==========================
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==========================
+# Build
+# ==========================
+dist/
+build/
+*.egg-info/
+
+# ==========================
+# IDE
+# ==========================
 .idea/
+.vscode/
+
+# ==========================
+# GovFlow
+# ==========================
+logs/
+backups/
+*.log
+
+# Arquivos temporários
+tmp/
+temp/
+
+# ==========================
+# Sistema Operacional
+# ==========================
+.DS_Store
+Thumbs.db

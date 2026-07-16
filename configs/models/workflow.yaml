@@ -1,0 +1,5 @@
+apiVersion: govflow/v1
+kind: Workflow
+metadata:
+  name: example-workflow
+spec: {}

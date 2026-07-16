@@ -1,0 +1,49 @@
+"""Caso de uso de leitura que produz o resumo do Redmine para o Runtime."""
+
+from app.modules.redmine.application.models import RedmineOverview
+from app.modules.redmine.providers import RedmineProvider
+
+
+class RedmineReadService:
+    """Consulta recursos Redmine sem possuir nenhuma operação de escrita."""
+
+    def __init__(self, provider: RedmineProvider) -> None:
+        self._provider = provider
+
+    def overview(self) -> RedmineOverview:
+        """Retorna quantidades dos recursos exigidos pelo diagnóstico."""
+
+        projects = self._provider.projects.list()
+        users = self._provider.users.list()
+        trackers = self._provider.trackers.list()
+        roles = self._provider.roles.list()
+        statuses = self._provider.issue_statuses.list()
+        plugins = self._provider.plugins.list()
+        return RedmineOverview(
+            version=self._provider.client.api_version,
+            projects=len(projects),
+            users=len(users),
+            trackers=len(trackers),
+            roles=len(roles),
+            statuses=len(statuses),
+            plugins=None if plugins is None else len(plugins),
+        )
+
+    def issues(self, project_id: int | None = None, status_id: int | None = None):
+        """Lista demandas recentes com filtros simples."""
+
+        return self._provider.issues.list(project_id, status_id)
+
+    def demand_options(self):
+        """Retorna catálogos necessários às telas, sem expor o provider."""
+
+        return (
+            self._provider.projects.list(),
+            self._provider.issue_priorities.list(),
+            self._provider.issue_statuses.list(),
+        )
+
+    def tracker_id(self, name: str) -> int | None:
+        """Localiza um tracker pelo nome para configuração automática do portal."""
+
+        return next((item.id for item in self._provider.trackers.list() if item.name == name), None)

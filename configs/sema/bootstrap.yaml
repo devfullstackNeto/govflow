@@ -1,0 +1,4 @@
+apiVersion: govflow/v1
+kind: Bootstrap
+metadata: {name: sema-pds}
+spec: {project: project.yaml, trackers: trackers.yaml, statuses: statuses.yaml, priorities: priorities.yaml, roles: roles.yaml, custom_fields: custom_fields.yaml}

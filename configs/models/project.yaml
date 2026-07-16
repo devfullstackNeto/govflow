@@ -1,0 +1,5 @@
+apiVersion: govflow/v1
+kind: Project
+metadata:
+  name: example-project
+spec: {}

@@ -1,0 +1,1 @@
+{% extends "base.html" %}{% block content %}<h1>Status do Ambiente</h1><table><tr><th>Verificação</th><th>Status</th><th>Detalhe</th></tr>{% for c in checks %}<tr><td>{{ c.name }}</td><td>{{ 'OK' if c.passed else 'FALHOU' }}</td><td>{{ c.detail }}</td></tr>{% endfor %}</table>{% endblock %}

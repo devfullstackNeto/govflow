@@ -1,0 +1,14 @@
+apiVersion: govflow/v1
+kind: IssueCustomFieldList
+metadata: {name: sema-custom-fields}
+spec:
+  items:
+    - {name: Área Solicitante, field_format: string, required_for: Demanda}
+    - {name: Solicitante, field_format: string, required_for: Demanda}
+    - {name: Sistema, field_format: string, required_for: Demanda}
+    - {name: Número da OS, field_format: string}
+    - {name: Objetivo, field_format: text, required_for: Demanda}
+    - {name: Benefício Esperado, field_format: text}
+    - {name: Urgência Declarada, field_format: list, possible_values: [Baixa, Normal, Alta, Urgente]}
+    - {name: Link Enterprise Architect, field_format: string}
+    - {name: Link do Repositório, field_format: string}

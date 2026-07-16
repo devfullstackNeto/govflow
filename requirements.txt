@@ -1,6 +1,0 @@
-requests
-PyYAML
-python-dotenv
-rich
-typer
-pydantic

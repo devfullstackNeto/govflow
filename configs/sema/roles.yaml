@@ -1,0 +1,4 @@
+apiVersion: govflow/v1
+kind: RoleList
+metadata: {name: sema-roles}
+spec: {items: [{name: Solicitante}, {name: Gestor da Área}, {name: Analista de Negócio}, {name: Arquiteto de Software}, {name: Líder Técnico}, {name: Desenvolvedor}, {name: Testador}, {name: Homologador}, {name: Gestor de TIC}, {name: Administrador da Solução}]}

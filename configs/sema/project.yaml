@@ -1,0 +1,8 @@
+apiVersion: govflow/v1
+kind: Project
+metadata: {name: PDS Corporativo}
+spec:
+  identifier: pds
+  description: Projeto institucional responsável pela governança do Processo de Desenvolvimento de Software da SEMA-MT, contendo padrões, documentação, modelos e artefatos reutilizáveis.
+  is_public: false
+  enabled_module_names: [issue_tracking, time_tracking, documents, files, wiki, gantt, calendar]

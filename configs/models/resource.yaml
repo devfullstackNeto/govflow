@@ -1,0 +1,5 @@
+apiVersion: govflow/v1
+kind: Resource
+metadata:
+  name: example-resource
+spec: {}
