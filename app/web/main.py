@@ -10,11 +10,13 @@ from pydantic import ValidationError
 
 from app.infrastructure.configuration import ConfigManager
 from app.infrastructure.health_check import HealthCheck
+from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.demand_service import CreateDemandUseCase, DemandInput
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.client import RedmineClient
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
+from app.web.services.dashboard_service import DashboardService
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -45,32 +47,13 @@ def _context(request: Request, **values: object) -> dict[str, object]:
 
 @app.get("/")
 def dashboard(request: Request):
-    reader, _, _ = _services()
-    if reader is None:
-        return templates.TemplateResponse(
-            request=request,
-            name="dashboard.html",
-            context=_context(request, error="Redmine não configurado."),
-        )
-    try:
-        overview = reader.overview()
-        issues = reader.issues()
-        _, _, statuses = reader.demand_options()
-        closed_statuses = {status.id for status in statuses if status.is_closed}
-        open_demands = sum(
-            1 for issue in issues if int(issue.status.get("id", 0)) not in closed_statuses
-        )
-        return templates.TemplateResponse(
-            request=request,
-            name="dashboard.html",
-            context=_context(request, overview=overview, open_demands=open_demands),
-        )
-    except Exception as error:
-        return templates.TemplateResponse(
-            request=request,
-            name="dashboard.html",
-            context=_context(request, error=str(error)),
-        )
+    reader, _, redmine_url = _services()
+    data = DashboardService().build(reader, HealthCheck().run(ConfigManager().load()), redmine_url)
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context=_context(request, dashboard=data),
+    )
 
 
 @app.get("/demands/new")
@@ -162,4 +145,14 @@ def environment(request: Request):
         request=request,
         name="environment.html",
         context=_context(request, checks=checks),
+    )
+
+
+@app.get("/admin/infrastructure")
+def admin_infrastructure(request: Request):
+    status = AdminDoctor().run()
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context=_context(request, status=status),
     )

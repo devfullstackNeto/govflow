@@ -13,6 +13,8 @@ app = typer.Typer(
     help="Framework empresarial para automação do PDS.",
     no_args_is_help=True,
 )
+admin_app = typer.Typer(help="Diagnósticos read-only da infraestrutura Redmine.")
+app.add_typer(admin_app, name="admin")
 
 
 @app.callback()
@@ -68,6 +70,26 @@ def web() -> None:
     import uvicorn
 
     uvicorn.run("app.web.main:app", host="127.0.0.1", port=8000)
+
+
+@admin_app.command("doctor")
+def admin_doctor(container: str | None = typer.Option(None, "--container")) -> None:
+    """Exibe o diagnóstico read-only do container Redmine."""
+    from app.modules.redmine.admin import AdminDoctor
+    status = AdminDoctor().run(container)
+    Console().print_json(data=status.__dict__)
+
+
+@admin_app.command("validate-container")
+def validate_container(container: str | None = typer.Option(None, "--container")) -> None:
+    """Retorna OK somente quando Docker e um container Redmine ativo existem."""
+    from app.modules.redmine.admin import AdminDoctor
+    status = AdminDoctor().run(container)
+    if status.docker and status.container and status.running:
+        Console().print("OK")
+        return
+    Console().print(status.detail or "Container Redmine não está ativo.")
+    raise typer.Exit(code=1)
 
 
 def main() -> None:

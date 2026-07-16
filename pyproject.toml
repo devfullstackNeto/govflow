@@ -29,12 +29,12 @@ dev = ["pytest>=8.3,<9", "pytest-cov>=6.0,<7", "ruff>=0.9,<1"]
 [project.scripts]
 govflow = "app.cli:main"
 
-[tool.hatch.build]
-include = ["app/**/*.py", "app/web/static/**", "app/web/templates/**"]
-
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
-only-include = ["app"]
+artifacts = ["app/web/static/**", "app/web/templates/**"]
+
+[tool.hatch.build.targets.sdist]
+include = ["app", "configs", "docs", "tests", "pyproject.toml", "README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
