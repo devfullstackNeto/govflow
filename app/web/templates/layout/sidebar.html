@@ -12,7 +12,7 @@
     <a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>Nova Demanda</span></a>
     <p class="nav-group">Engenharia</p>
     <span class="sidebar-disabled">{{ icon('folder') }}<span>Projetos</span><small class="nav-tag">Em evolução</small></span>
-    <span class="sidebar-disabled">{{ icon('flow') }}<span>Enterprise Architect</span><small class="nav-tag">Em evolução</small></span>
+    <a href="/engineering"{% if request.url.path == '/engineering' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Engenharia</span><small class="nav-tag">POC</small></a>
     <p class="nav-group">Governança</p>
     <a href="/demo/workflow"{% if request.url.path == '/demo/workflow' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Fluxo de demonstração</span></a>
     <a href="/admin/infrastructure"{% if request.url.path == '/admin/infrastructure' %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Administração</span></a>

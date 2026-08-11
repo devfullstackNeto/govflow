@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Engenharia{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">Enterprise Architect</p><h1>Rastreabilidade de Engenharia</h1><p class="alert">POC / Dados de demonstração — não representa integração EA real.</p></header>
+<section class="card"><p><strong>Provider:</strong> {{ trace.provider_status }}</p><p><strong>Demanda Redmine:</strong> #{{ trace.issue_id }}</p>{% if trace.package %}<p><strong>Pacote:</strong> {{ trace.package.external_id }} — {{ trace.package.name }}</p><div class="cards">{% for artifact in trace.artifacts %}<article class="card"><span class="badge">{{ artifact.kind }}</span><h2>{{ artifact.external_id }}</h2><p>{{ artifact.name }}</p></article>{% endfor %}</div>{% else %}<p>Não há engenharia vinculada.</p>{% endif %}</section>
+{% endblock %}

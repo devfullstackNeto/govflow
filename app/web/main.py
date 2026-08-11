@@ -12,6 +12,10 @@ from pydantic import ValidationError
 
 from app.infrastructure.configuration import ConfigManager
 from app.infrastructure.health_check import HealthCheck
+from app.modules.engineering.service import (
+    EngineeringService,
+    EnterpriseArchitectUnavailableError,
+)
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
 from app.modules.redmine.application.demand_tracker_resolver import (
@@ -69,6 +73,10 @@ def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, 
 
 def _context(request: Request, **values: object) -> dict[str, object]:
     return {"request": request, **values}
+
+
+def _engineering_service() -> EngineeringService:
+    return EngineeringService(ConfigManager().load())
 
 
 def _demand_form_response(
@@ -465,11 +473,35 @@ def demands(
 def demand_detail(request: Request, issue_id: int):
     reader, _, base_url = _services()
     detail = DemandCenterService().detail(reader, issue_id, base_url)
+    traceability = None
+    if not detail.error:
+        engineering = _engineering_service()
+        try:
+            traceability = engineering.traceability(issue_id, detail.issue.subject)
+        except EnterpriseArchitectUnavailableError:
+            traceability = None
     return templates.TemplateResponse(
         request=request,
         name="demand_detail.html",
-        context=_context(request, detail=detail),
+        context=_context(request, detail=detail, engineering=traceability),
         status_code=detail.status_code,
+    )
+
+
+@app.get("/engineering")
+def engineering(request: Request, issue_id: int = 18):
+    service = _engineering_service()
+    try:
+        traceability = service.traceability(issue_id, f"Demanda {issue_id}")
+    except EnterpriseArchitectUnavailableError as error:
+        traceability = None
+        error_message = str(error)
+    else:
+        error_message = None
+    return templates.TemplateResponse(
+        request=request,
+        name="engineering.html",
+        context=_context(request, trace=traceability, error=error_message),
     )
 
 
@@ -488,10 +520,11 @@ def workflow_demo(request: Request):
 def environment(request: Request):
     settings = ConfigManager().load()
     checks = HealthCheck().run(settings)
+    engineering_health = _engineering_service().health()
     return templates.TemplateResponse(
         request=request,
         name="environment.html",
-        context=_context(request, checks=checks),
+        context=_context(request, checks=checks, engineering_health=engineering_health),
     )
 
 

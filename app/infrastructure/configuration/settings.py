@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     redmine_api_key: str | None = Field(default=None, exclude=True)
     redmine_tracker_id: int | None = None
     redmine_tracker_name: str = "Demanda"
+    engineering_provider: str = "demo"
+    enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
+    enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
+    enterprise_architect_timeout: int = 15
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:

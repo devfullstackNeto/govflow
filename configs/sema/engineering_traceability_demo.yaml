@@ -1,0 +1,14 @@
+apiVersion: govflow/v1
+kind: EngineeringTraceability
+metadata:
+  name: demo-demand-18
+spec:
+  redmineIssueId: 18
+  provider: demo
+  package:
+    externalId: DEM-18
+  artifacts:
+    - {kind: Requirement, externalId: REQ-DEM18-001}
+    - {kind: UseCase, externalId: UC-DEM18-001}
+    - {kind: BusinessRule, externalId: BR-DEM18-001}
+    - {kind: NonFunctionalRequirement, externalId: NFR-DEM18-001}
