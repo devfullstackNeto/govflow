@@ -37,6 +37,22 @@ class RedmineClient:
     def get_projects(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/projects.json", "projects", model)
 
+    def get_project_details(self, project_id: int, model: type[Model]) -> Model:
+        response = self._client.get(
+            f"/projects/{project_id}.json",
+            params={"include": "trackers,issue_custom_fields"},
+        )
+        response.raise_for_status()
+        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
+        return model.model_validate(response.json()["project"])
+
+    def get_project_memberships(self, project_id: int, model: type[Model]) -> list[Model]:
+        return self._get_collection(
+            f"/projects/{project_id}/memberships.json",
+            "memberships",
+            model,
+        )
+
     def get_trackers(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/trackers.json", "trackers", model)
 
@@ -64,6 +80,53 @@ class RedmineClient:
     ) -> list[Model]:
         query = {"project_id": project_id, "status_id": status_id}
         return self._get_collection("/issues.json", "issues", model, query)
+
+    def get_issues_page(
+        self,
+        model: type[Model],
+        *,
+        limit: int,
+        offset: int,
+        project_id: int | None = None,
+        status_id: int | str | None = None,
+        tracker_id: int | None = None,
+        priority_id: int | None = None,
+        assigned_to_id: int | None = None,
+    ) -> tuple[list[Model], int, int, int]:
+        """Obtém uma única página para evitar carregar todas as issues."""
+
+        params: dict[str, int | str] = {"limit": limit, "offset": offset}
+        filters = {
+            "project_id": project_id,
+            "status_id": status_id,
+            "tracker_id": tracker_id,
+            "priority_id": priority_id,
+            "assigned_to_id": assigned_to_id,
+            "sort": "updated_on:desc",
+        }
+        params.update({key: value for key, value in filters.items() if value is not None})
+        response = self._client.get("/issues.json", params=params)
+        response.raise_for_status()
+        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
+        payload = response.json()
+        values = payload.get("issues", [])
+        if not isinstance(values, list):
+            raise ValueError("A resposta de /issues.json não contém uma coleção 'issues'.")
+        issues = [model.model_validate(value) for value in values]
+        return (
+            issues,
+            self._integer(payload.get("total_count"), len(issues)),
+            self._integer(payload.get("limit"), limit),
+            self._integer(payload.get("offset"), offset),
+        )
+
+    def get_issue(self, issue_id: int, model: type[Model]) -> Model:
+        """Consulta uma issue com journals, exclusivamente por GET."""
+
+        response = self._client.get(f"/issues/{issue_id}.json", params={"include": "journals"})
+        response.raise_for_status()
+        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
+        return model.model_validate(response.json()["issue"])
 
     def get_plugins(self, model: type[Model]) -> list[Model] | None:
         """Consulta plugins quando o endpoint opcional for disponibilizado pelo servidor."""
@@ -99,3 +162,7 @@ class RedmineClient:
             if not isinstance(total, int) or len(result) >= total or not values:
                 return result
             offset += len(values)
+
+    @staticmethod
+    def _integer(value: object, default: int) -> int:
+        return value if isinstance(value, int) else default

@@ -80,3 +80,15 @@ def test_wizard_script_has_step_bounds_and_friendly_review_labels() -> None:
     assert 'label: "Prioridade", select: true' in script
     assert "fieldValue(name)" in script
     assert "textContent" in script
+
+def test_wizard_supports_dynamic_project_options_without_page_reload() -> None:
+    script_path = Path(main.BASE_DIR) / "static" / "js" / "demand_wizard.js"
+    template_path = Path(main.BASE_DIR) / "templates" / "demand_form.html"
+    script = script_path.read_text(encoding="utf-8")
+    template = template_path.read_text(encoding="utf-8")
+
+    assert 'id="project-id"' in template
+    assert "/api/projects/${encodeURIComponent(projectId)}/demand-options" in script
+    assert "validIds.has(selectedValue)" in script
+    assert 'project.addEventListener("change", loadProjectOptions)' in script
+    assert "project-options-loading" in script

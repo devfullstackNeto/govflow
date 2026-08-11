@@ -1,6 +1,6 @@
 """Modelos Pydantic para respostas read-only da API do Redmine."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class RedmineModel(BaseModel):
@@ -51,6 +51,61 @@ class CustomField(RedmineModel):
     customized_type: str | None = None
     visible: bool | None = None
     possible_values: list[str] | None = None
+    is_required: bool | None = None
+    multiple: bool | None = None
+
+    @field_validator("possible_values", mode="before")
+    @classmethod
+    def normalize_possible_values(cls, values: object) -> object:
+        if not isinstance(values, list):
+            return values
+        return [item.get("value", "") if isinstance(item, dict) else item for item in values]
+
+
+class ProjectCustomFieldReference(RedmineModel):
+    id: int
+    name: str | None = None
+
+
+class ProjectDetails(RedmineModel):
+    id: int
+    name: str
+    identifier: str
+    trackers: list[Tracker] | None = None
+    issue_custom_fields: list[ProjectCustomFieldReference] | None = None
+
+
+class ProjectMember(RedmineModel):
+    id: int
+    name: str
+
+
+class ProjectMembership(RedmineModel):
+    id: int
+    user: ProjectMember | None = None
+    group: ProjectMember | None = None
+
+
+class ProjectAssignee(BaseModel):
+    id: int
+    name: str
+
+
+class ProjectDemandCompatibility(BaseModel):
+    trackers_confirmed: bool
+    assignees_confirmed: bool
+    custom_fields_confirmed: bool
+    priorities_confirmed: bool = False
+
+
+class ProjectDemandOptions(BaseModel):
+    project_id: int
+    trackers: list[Tracker]
+    priorities: list["IssuePriority"]
+    assignees: list[ProjectAssignee]
+    custom_fields: list[CustomField]
+    compatibility: ProjectDemandCompatibility
+    warnings: list[str]
 
 
 class IssuePriority(RedmineModel):
@@ -69,9 +124,25 @@ class Issue(RedmineModel):
     id: int
     subject: str
     project: dict[str, object]
+    tracker: dict[str, object] | None = None
     status: dict[str, object]
     priority: dict[str, object] | None = None
     assigned_to: dict[str, object] | None = None
+    author: dict[str, object] | None = None
+    description: str | None = None
+    created_on: str | None = None
+    updated_on: str | None = None
+    custom_fields: list[dict[str, object]] | None = None
+    journals: list[dict[str, object]] | None = None
+
+
+class IssuePage(BaseModel):
+    """Página de issues retornada pela API paginada do Redmine."""
+
+    issues: list[Issue]
+    total_count: int
+    limit: int
+    offset: int
 
 
 class CreatedIssue(RedmineModel):

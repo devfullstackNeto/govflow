@@ -7,6 +7,7 @@ from app.modules.redmine.repositories import (
     IssuesRepository,
     IssueStatusesRepository,
     PluginsRepository,
+    ProjectMembershipsRepository,
     ProjectsRepository,
     RolesRepository,
     TrackersRepository,
@@ -21,6 +22,7 @@ class RedmineProvider:
         self.client = client
         self.users = UsersRepository(client)
         self.projects = ProjectsRepository(client)
+        self.project_memberships = ProjectMembershipsRepository(client)
         self.trackers = TrackersRepository(client)
         self.roles = RolesRepository(client)
         self.issue_statuses = IssueStatusesRepository(client)

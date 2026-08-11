@@ -39,6 +39,7 @@ build/
 # ==========================
 logs/
 backups/
+.local-backups/
 *.log
 
 # Arquivos temporários

@@ -16,6 +16,9 @@ class FakeReader:
     def users(self):
         return []
 
+    def custom_fields(self):
+        return []
+
 
 class FakeWriter:
     def execute(self, demand):
@@ -54,4 +57,6 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     assert "Registrar nova demanda" in response.text
     assert "Ver Dashboard" in response.text
     assert "Ver Demandas" in response.text
+    assert "Acompanhar no GovFlow" in response.text
+    assert 'href="/demands/9"' in response.text
     assert "Abrir no Redmine" in response.text

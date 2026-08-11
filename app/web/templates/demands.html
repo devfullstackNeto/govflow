@@ -1,1 +1,69 @@
-{% extends "base.html" %}{% block content %}<h1>Demandas</h1>{% if error %}<p class="error">{{ error }}</p>{% else %}<form method="get"><select name="project_id"><option value="">Todos os projetos</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select><select name="status_id"><option value="">Todos os status</option>{% for s in statuses %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select><button>Filtrar</button></form><table><tr><th>ID</th><th>Assunto</th><th>Projeto</th><th>Status</th><th>Prioridade</th><th>Responsável</th></tr>{% for i in issues %}<tr><td>{{ i.id }}</td><td>{{ i.subject }}</td><td>{{ i.project.name }}</td><td>{{ i.status.name }}</td><td>{{ i.priority.name if i.priority else '-' }}</td><td>{{ i.assigned_to.name if i.assigned_to else '-' }}</td></tr>{% endfor %}</table>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/demands.css">{% endblock %}
+{% block breadcrumb %}Demandas{% endblock %}
+{% block content %}
+<header class="demands-header">
+  <div>
+    <h1>Central de Demandas</h1>
+    <p>Acompanhamento operacional das demandas consultadas no Redmine.</p>
+  </div>
+  <a class="button" href="/demands/new">Nova Demanda</a>
+</header>
+
+{% if center.error %}
+<section class="empty demand-unavailable" role="alert">
+  <h2>Dados indisponíveis</h2>
+  <p>{{ center.error }}</p>
+  <p><a href="/environment">Abrir diagnóstico do ambiente</a></p>
+</section>
+{% else %}
+<form method="get" class="card demand-filters" aria-label="Filtros de demandas">
+  <div class="filter-grid">
+    <label>Texto ou assunto
+      <input type="search" name="text" value="{{ center.filters.text or '' }}" placeholder="Buscar no Redmine">
+    </label>
+    <label>Projeto
+      <select name="project_id"><option value="">Todos os projetos</option>{% for item in center.projects %}<option value="{{ item.id }}"{% if center.filters.project_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Status
+      <select name="status_id"><option value="">Todos os status</option>{% for item in center.statuses %}<option value="{{ item.id }}"{% if center.filters.status_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Tracker
+      <select name="tracker_id"><option value="">Todos os trackers</option>{% for item in center.trackers %}<option value="{{ item.id }}"{% if center.filters.tracker_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Prioridade
+      <select name="priority_id"><option value="">Todas as prioridades</option>{% for item in center.priorities %}<option value="{{ item.id }}"{% if center.filters.priority_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Responsável
+      <select name="assigned_to_id"><option value="">Todos os responsáveis</option>{% for item in center.users %}<option value="{{ item.id }}"{% if center.filters.assigned_to_id == item.id %} selected{% endif %}>{{ item.firstname or item.login or item.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Situação
+      <select name="status"><option value="">Todas</option><option value="open"{% if center.filters.status == 'open' %} selected{% endif %}>Abertas</option><option value="closed"{% if center.filters.status == 'closed' %} selected{% endif %}>Encerradas</option></select>
+    </label>
+  </div>
+  <div class="filter-actions"><button type="submit">Aplicar filtros</button><a class="button button-secondary" href="/demands">Limpar filtros</a></div>
+</form>
+
+<p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>
+{% if center.issues %}
+<div class="table-scroll demand-table"><table>
+  <thead><tr><th>ID</th><th>Assunto</th><th>Projeto</th><th>Tracker</th><th>Status</th><th>Prioridade</th><th>Responsável</th><th>Autor</th><th>Criação</th><th>Atualização</th><th>Ações</th></tr></thead>
+  <tbody>{% for issue in center.issues %}<tr>
+    <td><a href="/demands/{{ issue.id }}">#{{ issue.id }}</a></td>
+    <td><a href="/demands/{{ issue.id }}">{{ issue.subject }}</a></td>
+    <td>{{ issue.project }}</td><td>{{ issue.tracker }}</td>
+    <td><span class="badge demand-status-badge">{{ issue.status }}</span></td>
+    <td><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>
+    <td>{{ issue.assignee }}</td><td>{{ issue.author }}</td><td>{{ issue.created_at }}</td><td>{{ issue.updated_at }}</td>
+    <td><a href="/demands/{{ issue.id }}">Ver detalhe</a>{% if issue.redmine_url %} <a href="{{ issue.redmine_url }}/issues/{{ issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<section class="empty"><h2>Nenhuma demanda encontrada</h2><p>Ajuste os filtros ou registre uma nova demanda.</p><a class="button" href="/demands/new">Nova Demanda</a></section>{% endif %}
+
+{% if center.total_pages > 1 %}<nav class="pagination" aria-label="Paginação de demandas">
+  {% if center.previous_query %}<a class="button button-secondary" href="/demands?{{ center.previous_query }}">Anterior</a>{% endif %}
+  <span>Página {{ center.filters.page }} de {{ center.total_pages }}</span>
+  {% if center.next_query %}<a class="button" href="/demands?{{ center.next_query }}">Próxima</a>{% endif %}
+</nav>{% endif %}
+{% endif %}
+{% endblock %}

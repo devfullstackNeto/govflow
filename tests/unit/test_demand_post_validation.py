@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import httpx
 from starlette.requests import Request
 
 from app.modules.redmine.application.models import CreatedIssue
@@ -19,6 +20,9 @@ class Reader:
 
     def users(self):
         return [SimpleNamespace(id=4, firstname="Ana", login="ana")]
+
+    def custom_fields(self):
+        return []
 
 
 class Writer:
@@ -77,7 +81,10 @@ def test_valid_validation_calls_use_case(monkeypatch) -> None:
 def test_catalogue_failure_does_not_call_use_case(monkeypatch) -> None:
     class UnavailableReader(Reader):
         def demand_options(self):
-            raise RuntimeError("Redmine indisponível")
+            raise httpx.ConnectError(
+                "Redmine indisponível",
+                request=httpx.Request("GET", "http://redmine/projects.json"),
+            )
 
     writer = Writer()
     monkeypatch.setattr(

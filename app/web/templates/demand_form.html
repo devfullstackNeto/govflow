@@ -40,7 +40,7 @@
       <input name="requester" required value="{{ data.get('requester', '') }}">
     </label>
     <label>Projeto Redmine
-      <select name="project_id" required{% if errors.get('project_id') %} aria-invalid="true" aria-describedby="project_id-error"{% endif %}>
+      <select id="project-id" name="project_id" required{% if errors.get('project_id') %} aria-invalid="true" aria-describedby="project_id-error"{% endif %}>
         {% for p in projects|default([]) %}
         <option value="{{ p.id }}"{% if data.get('project_id') == p.id %} selected{% endif %}>{{ p.name }}</option>
         {% else %}
@@ -49,6 +49,8 @@
       </select>
     </label>
     {% if errors.get('project_id') %}<p id="project_id-error" class="field-error">{{ errors.get('project_id') }}</p>{% endif %}
+    <p id="project-options-loading" hidden role="status" aria-live="polite">Atualizando opções do projeto…</p>
+    <div id="project-options-warnings" role="status" aria-live="polite"></div>
   </fieldset>
 
   <fieldset data-step="2">
@@ -73,7 +75,7 @@
   <fieldset data-step="3">
     <legend>Classificação</legend>
     <label>Tracker
-      <select name="tracker_id"{% if errors.get('tracker_id') %} aria-invalid="true" aria-describedby="tracker_id-error"{% endif %}>
+      <select id="tracker-id" name="tracker_id"{% if errors.get('tracker_id') %} aria-invalid="true" aria-describedby="tracker_id-error"{% endif %}>
         {% for t in trackers|default([]) %}
         <option value="{{ t.id }}"{% if data.get('tracker_id') == t.id or (not data.get('tracker_id') and (t.name == 'Demanda' or (not demand_tracker_available and loop.first))) %} selected{% endif %}>{{ t.name }}</option>
         {% endfor %}
@@ -82,7 +84,7 @@
     {% if errors.get('tracker_id') %}<p id="tracker_id-error" class="field-error">{{ errors.get('tracker_id') }}</p>{% endif %}
     {% if not demand_tracker_available %}<p class="error">Tracker Demanda indisponível; será usado o tracker padrão.</p>{% endif %}
     <label>Prioridade
-      <select name="priority_id"{% if errors.get('priority_id') %} aria-invalid="true" aria-describedby="priority_id-error"{% endif %}>
+      <select id="priority-id" name="priority_id"{% if errors.get('priority_id') %} aria-invalid="true" aria-describedby="priority_id-error"{% endif %}>
         <option value=""{% if not data.get('priority_id') and not has_default_priority %} selected{% endif %}>Padrão</option>
         {% for p in priorities|default([]) %}
         <option value="{{ p.id }}"{% if data.get('priority_id') == p.id or (not data.get('priority_id') and p.is_default) %} selected{% endif %}>{{ p.name }}</option>
@@ -91,7 +93,7 @@
     </label>
     {% if errors.get('priority_id') %}<p id="priority_id-error" class="field-error">{{ errors.get('priority_id') }}</p>{% endif %}
     <label>Responsável
-      <select name="assigned_to_id"{% if errors.get('assigned_to_id') %} aria-invalid="true" aria-describedby="assigned_to_id-error"{% endif %}>
+      <select id="assigned-to-id" name="assigned_to_id"{% if errors.get('assigned_to_id') %} aria-invalid="true" aria-describedby="assigned_to_id-error"{% endif %}>
         <option value=""{% if not data.get('assigned_to_id') %} selected{% endif %}>Não atribuído</option>
         {% for user in users|default([]) %}
         <option value="{{ user.id }}"{% if data.get('assigned_to_id') == user.id %} selected{% endif %}>{{ user.firstname or user.login }}</option>

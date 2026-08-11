@@ -1,0 +1,120 @@
+apiVersion: govflow/v1
+kind: RedmineGovernancePilot
+metadata:
+  name: sema-governanca-demandas-piloto
+  environment: local-homologacao
+spec:
+  project:
+    name: SEMA – Governança de Demandas – Piloto
+    identifier: sema-governanca-demandas-piloto
+    description: Ambiente isolado para validação institucional do ciclo de demandas.
+    is_public: false
+    modules: [issue_tracking, agile, boards, calendar, gantt]
+  tracker:
+    name: Demanda
+    description: Demanda institucional em avaliação no piloto de governança.
+  statuses:
+    - {name: Nova, is_closed: false}
+    - {name: Em Triagem, is_closed: false}
+    - {name: Em Análise, is_closed: false}
+    - {name: Priorizada, is_closed: false}
+    - {name: Planejada, is_closed: false}
+    - {name: Em Execução, is_closed: false}
+    - {name: Em Validação Técnica, is_closed: false}
+    - {name: Em Homologação, is_closed: false}
+    - {name: Implantada, is_closed: false}
+    - {name: Encerrada, is_closed: true}
+    - {name: Em Correção, is_closed: false}
+    - {name: Rejeitada, is_closed: true}
+    - {name: Cancelada, is_closed: true}
+  roles:
+    Demandante: [view_issues, add_issues, add_issue_notes]
+    Triagem e Atendimento: [view_issues, edit_issues, add_issue_notes]
+    Analista Técnico: [view_issues, edit_issues, add_issue_notes]
+    Executor e Fábrica: [view_issues, edit_issues, add_issue_notes]
+    Validador Técnico: [view_issues, edit_issues, add_issue_notes]
+    Homologador: [view_issues, edit_issues, add_issue_notes]
+    Fiscal: [view_issues, add_issue_notes]
+  role_mapping:
+    Gestor e Priorizador: Gerente
+    Administrador: administrador-global
+  workflow:
+    Triagem e Atendimento:
+      - [Nova, Em Triagem]
+      - [Em Triagem, Nova]
+      - [Em Triagem, Em Análise]
+      - [Em Triagem, Rejeitada]
+      - [Em Triagem, Cancelada]
+    Analista Técnico:
+      - [Em Triagem, Em Análise]
+      - [Em Análise, Em Triagem]
+      - [Em Análise, Priorizada]
+      - [Em Análise, Rejeitada]
+      - [Em Análise, Cancelada]
+    Gerente:
+      - [Em Análise, Priorizada]
+      - [Priorizada, Planejada]
+      - [Priorizada, Cancelada]
+      - [Planejada, Cancelada]
+      - [Implantada, Encerrada]
+    Executor e Fábrica:
+      - [Planejada, Em Execução]
+      - [Em Execução, Em Validação Técnica]
+      - [Em Correção, Em Execução]
+      - [Em Execução, Cancelada]
+    Validador Técnico:
+      - [Em Validação Técnica, Em Homologação]
+      - [Em Validação Técnica, Em Correção]
+    Homologador:
+      - [Em Homologação, Implantada]
+      - [Em Homologação, Em Correção]
+  custom_fields:
+    - {name: Área Solicitante, field_format: string, stage: registro, owner: Demandante}
+    - {name: Solicitante, field_format: string, stage: registro, owner: Demandante}
+    - {name: Sistema, field_format: string, stage: registro, owner: Demandante}
+    - {name: Tipo da Demanda, field_format: list, possible_values: [Evolução, Correção, Sustentação, Projeto], stage: triagem, owner: Triagem e Atendimento}
+    - {name: Justificativa, field_format: text, stage: triagem, owner: Triagem e Atendimento}
+    - {name: Benefício Esperado, field_format: text, stage: registro, owner: Demandante}
+    - {name: Criticidade, field_format: list, possible_values: [Baixa, Média, Alta, Crítica], stage: triagem, owner: Triagem e Atendimento}
+    - {name: Objetivo, field_format: text, stage: registro, owner: Demandante}
+    - {name: Contrato, field_format: string, stage: planejamento, owner: Gestor e Priorizador}
+    - {name: Ordem de Serviço, field_format: string, stage: planejamento, owner: Gestor e Priorizador}
+    - {name: Critérios de Aceite, field_format: text, stage: análise, owner: Analista Técnico}
+    - {name: Data Desejada, field_format: date, stage: registro, owner: Demandante}
+    - {name: Evidência de Homologação, field_format: text, stage: homologação, owner: Homologador}
+    - {name: Urgência Declarada, field_format: list, possible_values: [Baixa, Normal, Alta, Urgente], stage: registro, owner: Demandante}
+    - {name: VT01 Requisitos implementados, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT02 Crit. aceite técnico, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT03 Testes executados, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT04 Evidências anexadas, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT05 Sem defeito crítico, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT06 Documentação técnica, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT07 Rastreabilidade, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT08 Segurança aplicável, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT09 RNFs avaliados, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT10 Pendências registradas, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT Responsável, field_format: string, stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT Data, field_format: date, stage: validação_técnica, owner: Validador Técnico}
+    - {name: VT Observações, field_format: text, stage: validação_técnica, owner: Validador Técnico}
+    - {name: H01 Funcionalidade conferida, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H02 Crit. aceite funcional, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H03 Comportamento validado, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H04 Evidências analisadas, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H05 Pendências conhecidas, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H06 Aceite da área, field_format: list, possible_values: [Pendente, Conforme, Não conforme, Não aplicável], stage: homologação, owner: Homologador}
+    - {name: H Responsável, field_format: string, stage: homologação, owner: Homologador}
+    - {name: H Data, field_format: date, stage: homologação, owner: Homologador}
+    - {name: H Observações, field_format: text, stage: homologação, owner: Homologador}
+  agile:
+    version:
+      name: Sprint Piloto – Agosto/2026
+      status: open
+  pilot_users:
+    - {login: piloto_demandante, role: Demandante}
+    - {login: piloto_triagem, role: Triagem e Atendimento}
+    - {login: piloto_analista, role: Analista Técnico}
+    - {login: piloto_gestor, role: Gerente}
+    - {login: piloto_executor, role: Executor e Fábrica}
+    - {login: piloto_validador, role: Validador Técnico}
+    - {login: piloto_homologador, role: Homologador}
+    - {login: piloto_fiscal, role: Fiscal}

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.modules.redmine.application.models import CreatedIssue
+from app.modules.redmine.domain import RedmineIssueCreationError
 from app.web import main
 
 
@@ -51,7 +52,10 @@ def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
 def test_writer_failure_returns_sanitized_error_page(monkeypatch) -> None:
     class FailedWriter:
         def execute(self, _demand):
-            raise RuntimeError("secret-api-key")
+            raise RedmineIssueCreationError(
+                category="unavailable",
+                user_message="Não foi possível conectar ao Redmine. Tente novamente em instantes.",
+            )
 
     monkeypatch.setattr(main, "_services", lambda: (Reader(), FailedWriter(), "http://redmine"))
     response = TestClient(main.app).post(
@@ -65,6 +69,9 @@ def test_writer_failure_returns_sanitized_error_page(monkeypatch) -> None:
         },
     )
 
-    assert response.status_code == 502
-    assert "Não foi possível criar a demanda" in response.text
-    assert "secret-api-key" not in response.text
+    assert response.status_code == 200
+    assert "Não foi possível conectar ao Redmine" in response.text
+    assert 'value="TI"' in response.text
+    assert 'value="1" selected' in response.text
+    assert "Demanda</option>" in response.text
+    assert "api-key" not in response.text.lower()

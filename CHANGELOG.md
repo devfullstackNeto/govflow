@@ -5,6 +5,19 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+### Added
+
+- Cinco cenários controlados de validação ponta a ponta no piloto Redmine, incluindo fluxo
+  aprovado, correção, rejeição, cancelamento e segregação de funções.
+- Transição `Planejada → Cancelada` autorizada para o papel Gerente no workflow piloto.
+- Checklists estruturados de Validação Técnica e Homologação no piloto Redmine, com
+  indicação de pendência/conclusão no detalhe do GovFlow.
+- Resolução segura do tracker institucional `Demanda` e compatibilidade com valores de
+  custom fields retornados pela API do Redmine.
+- Acompanhamento read-only do workflow institucional no detalhe de demandas, incluindo
+  progresso visual, status atual e eventos de retorno extraídos dos journals do Redmine.
+- Rota `/demo/workflow` para demonstrar Dashboard → criação → Redmine → acompanhamento.
+
 ## [0.3.0a0] - 2026-07-15
 
 ### Added

@@ -3,7 +3,8 @@
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+import httpx
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,8 +14,17 @@ from app.infrastructure.configuration import ConfigManager
 from app.infrastructure.health_check import HealthCheck
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
+from app.modules.redmine.application.demand_tracker_resolver import (
+    DemandTrackerNotFoundError,
+    DemandTrackerResolver,
+)
+from app.modules.redmine.application.project_demand_options_service import (
+    ProjectDemandOptionsService,
+    ProjectNotFoundError,
+)
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.client import RedmineClient
+from app.modules.redmine.domain import RedmineIssueCreationError
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
 from app.web.dto.demand_wizard import DemandClassification, DemandNeed, DemandOrigin
@@ -23,6 +33,7 @@ from app.web.services.custom_field_mapping_service import (
     CustomFieldMappingService,
 )
 from app.web.services.dashboard_service import DashboardService
+from app.web.services.demand_center_service import DemandCenterService, DemandFilters
 from app.web.services.demand_validation_service import DemandValidationService
 from app.web.services.demand_wizard_service import DemandWizardService
 
@@ -40,8 +51,15 @@ def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, 
         RedmineProvider(RedmineClient(settings.redmine_url, settings.redmine_api_key))
     )
     writer = None
-    tracker_id = settings.redmine_tracker_id or reader.tracker_id("Demanda")
-    if tracker_id:
+    try:
+        tracker_id = DemandTrackerResolver().resolve(
+            reader.trackers(),
+            tracker_name=settings.redmine_tracker_name,
+            configured_id=settings.redmine_tracker_id,
+        )
+    except DemandTrackerNotFoundError:
+        tracker_id = None
+    if tracker_id is not None:
         writer = CreateDemandUseCase(
             IssueWriter(settings.redmine_url, settings.redmine_api_key),
             tracker_id,
@@ -51,6 +69,39 @@ def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, 
 
 def _context(request: Request, **values: object) -> dict[str, object]:
     return {"request": request, **values}
+
+
+def _demand_form_response(
+    request: Request,
+    *,
+    error_message: str,
+    form_data: dict[str, object],
+    projects: list[object],
+    trackers: list[object],
+    priorities: list[object],
+    users: list[object],
+    validation_errors: dict[str, str] | None = None,
+) -> object:
+    """Renderiza o formulário mantendo dados e catálogos após uma falha."""
+
+    return templates.TemplateResponse(
+        request=request,
+        name="demand_form.html",
+        context=_context(
+            request,
+            error_message=error_message,
+            form_data=form_data,
+            validation_errors=validation_errors or {},
+            projects=projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
+            demand_tracker_available=any(
+                getattr(tracker, "name", None) == "Demanda" for tracker in trackers
+            ),
+        ),
+        status_code=200,
+    )
 
 
 @app.get("/")
@@ -86,6 +137,24 @@ def new_demand(request: Request):
             demand_tracker_available=any(tracker.name == "Demanda" for tracker in trackers),
         ),
     )
+
+
+@app.get("/api/projects/{project_id}/demand-options")
+def project_demand_options(project_id: int):
+    """Fornece opções read-only consolidadas para o projeto selecionado."""
+
+    reader, _, _ = _services()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    try:
+        return ProjectDemandOptionsService().build(reader, project_id)
+    except ProjectNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.") from error
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível carregar as opções do projeto.",
+        ) from None
 
 
 @app.post("/demands")
@@ -128,22 +197,37 @@ def create_demand(
         projects, priorities, _ = reader.demand_options()
         trackers = reader.trackers()
         users = reader.users()
-    except Exception:
-        return templates.TemplateResponse(
-            request=request,
-            name="demand_form.html",
-            context=_context(
-                request,
-                error_message="N\u00e3o foi poss\u00edvel carregar os cat\u00e1logos do Redmine.",
-                form_data=form_data,
-                validation_errors={},
-                projects=[],
-                trackers=[],
-                priorities=[],
-                users=[],
-                demand_tracker_available=False,
-            ),
-            status_code=200,
+        project_options = ProjectDemandOptionsService().build(reader, project_id)
+        priorities = project_options.priorities
+        trackers = project_options.trackers
+        users = project_options.assignees
+    except ProjectNotFoundError:
+        return _demand_form_response(
+            request,
+            error_message="Revise os campos destacados antes de continuar.",
+            form_data=form_data,
+            validation_errors={"project_id": "Projeto inválido."},
+            projects=projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
+        )
+    except (
+        AttributeError,
+        httpx.HTTPError,
+        KeyError,
+        TypeError,
+        ValueError,
+        ValidationError,
+    ):
+        return _demand_form_response(
+            request,
+            error_message="Não foi possível carregar os catálogos do Redmine.",
+            form_data=form_data,
+            projects=[],
+            trackers=[],
+            priorities=[],
+            users=[],
         )
 
     effective_tracker_id = tracker_id or next(
@@ -172,23 +256,15 @@ def create_demand(
             errors=validation.errors,
         )
     if not validation.valid:
-        return templates.TemplateResponse(
-            request=request,
-            name="demand_form.html",
-            context=_context(
-                request,
-                error_message="Revise os campos destacados antes de continuar.",
-                form_data=form_data,
-                validation_errors=validation.errors,
-                projects=projects,
-                trackers=trackers,
-                priorities=priorities,
-                users=users,
-                demand_tracker_available=any(
-                    tracker.name == "Demanda" for tracker in trackers
-                ),
-            ),
-            status_code=200,
+        return _demand_form_response(
+            request,
+            error_message="Revise os campos destacados antes de continuar.",
+            form_data=form_data,
+            validation_errors=validation.errors,
+            projects=projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
         )
 
     try:
@@ -201,8 +277,11 @@ def create_demand(
             CustomFieldMapping("Urgência Declarada", urgencia),
         ]
         try:
-            resolution = CustomFieldMappingService().resolve(reader.custom_fields(), mappings)
-        except Exception:
+            resolution = CustomFieldMappingService().resolve(
+                project_options.custom_fields,
+                mappings,
+            )
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, ValidationError):
             resolution = CustomFieldMappingService().resolve([], mappings)
         wizard = DemandWizardService()
         summary = wizard.build_summary(
@@ -228,19 +307,25 @@ def create_demand(
             custom_field_names=resolution.found_names,
         )
         issue = writer.execute(wizard.to_create_demand_input(summary, resolution.custom_fields))
-    except ValidationError as error:
-        return templates.TemplateResponse(
-            request=request,
-            name="demand_form.html",
-            context=_context(request, error=str(error)),
-            status_code=422,
+    except ValidationError:
+        return _demand_form_response(
+            request,
+            error_message="Revise os dados obrigatórios da demanda antes de continuar.",
+            form_data=form_data,
+            projects=projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
         )
-    except Exception:
-        return templates.TemplateResponse(
+    except RedmineIssueCreationError as error:
+        return _demand_form_response(
             request=request,
-            name="demand_error.html",
-            context=_context(request),
-            status_code=502,
+            error_message=error.user_message,
+            form_data=form_data,
+            projects=projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
         )
     return templates.TemplateResponse(
         request=request,
@@ -249,6 +334,7 @@ def create_demand(
             request,
             issue=issue,
             issue_url=f"{base_url}/issues/{issue.id}",
+            tracking_url=f"/demands/{issue.id}",
             summary=summary,
             project_name=next(
                 (project.name for project in projects if project.id == project_id),
@@ -263,7 +349,13 @@ def create_demand(
                 "Padrão",
             ),
             assignee_name=next(
-                (user.firstname or user.login for user in users if user.id == assigned_to_id),
+                (
+                    getattr(user, "name", None)
+                    or getattr(user, "firstname", None)
+                    or getattr(user, "login", None)
+                    for user in users
+                    if user.id == assigned_to_id
+                ),
                 "Não atribuído",
             ),
             due_date=due_date,
@@ -336,25 +428,59 @@ def ai_suggestions(
 
 
 @app.get("/demands")
-def demands(request: Request, project_id: int | None = None, status_id: int | None = None):
-    reader, _, _ = _services()
-    if reader is None:
-        return templates.TemplateResponse(
-            request=request,
-            name="demands.html",
-            context=_context(request, error="Redmine não configurado."),
-        )
+def demands(
+    request: Request,
+    text: str | None = None,
+    project_id: int | None = None,
+    status_id: int | None = None,
+    tracker_id: int | None = None,
+    priority_id: int | None = None,
+    assigned_to_id: int | None = None,
+    status: str | None = None,
+    page: int = 1,
+):
+    reader, _, base_url = _services()
+    center = DemandCenterService().list(
+        reader,
+        DemandFilters(
+            text=text,
+            project_id=project_id,
+            status_id=status_id,
+            tracker_id=tracker_id,
+            priority_id=priority_id,
+            assigned_to_id=assigned_to_id,
+            status=status if status in {"open", "closed"} else None,
+            page=max(page, 1),
+        ),
+        base_url,
+    )
     return templates.TemplateResponse(
         request=request,
         name="demands.html",
-        context=_context(
-            request,
-            issues=reader.issues(project_id, status_id),
-            projects=reader.demand_options()[0],
-            statuses=reader.demand_options()[2],
-            selected_project=project_id,
-            selected_status=status_id,
-        ),
+        context=_context(request, center=center),
+    )
+
+
+@app.get("/demands/{issue_id}")
+def demand_detail(request: Request, issue_id: int):
+    reader, _, base_url = _services()
+    detail = DemandCenterService().detail(reader, issue_id, base_url)
+    return templates.TemplateResponse(
+        request=request,
+        name="demand_detail.html",
+        context=_context(request, detail=detail),
+        status_code=detail.status_code,
+    )
+
+
+@app.get("/demo/workflow")
+def workflow_demo(request: Request):
+    reader, _, base_url = _services()
+    center = DemandCenterService().list(reader, DemandFilters(), base_url)
+    return templates.TemplateResponse(
+        request=request,
+        name="workflow_demo.html",
+        context=_context(request, center=center),
     )
 
 

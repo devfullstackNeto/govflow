@@ -58,7 +58,10 @@ def test_dashboard_renders_issue_link(monkeypatch) -> None:
     response = TestClient(main.app).get("/")
 
     assert "http://redmine/issues/7" in response.text
+    assert 'href="/demands/7"' in response.text
     assert "Visão Executiva" in response.text
     assert "Ações rápidas" in response.text
     assert "Saúde do Ambiente" in response.text
     assert "chart-open-closed" in response.text
+    assert "/demands?status=open" in response.text
+    assert "/demands?status=closed" in response.text

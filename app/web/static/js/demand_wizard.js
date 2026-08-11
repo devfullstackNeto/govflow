@@ -168,3 +168,98 @@
 
   setStep(currentStep);
 })();
+
+(() => {
+  const project = document.querySelector("#project-id");
+  const tracker = document.querySelector("#tracker-id");
+  const priority = document.querySelector("#priority-id");
+  const assignee = document.querySelector("#assigned-to-id");
+  const loading = document.querySelector("#project-options-loading");
+  const warnings = document.querySelector("#project-options-warnings");
+
+  if (!project || !tracker || !priority || !assignee) {
+    return;
+  }
+
+  function setLoading(isLoading) {
+    loading.hidden = !isLoading;
+    [tracker, priority, assignee].forEach((field) => {
+      field.disabled = isLoading;
+    });
+  }
+
+  function showWarnings(messages, isError = false) {
+    warnings.replaceChildren();
+    if (!messages.length) {
+      return;
+    }
+    const list = document.createElement("ul");
+    list.className = isError ? "error" : "alert";
+    messages.forEach((message) => {
+      const item = document.createElement("li");
+      item.textContent = message;
+      list.append(item);
+    });
+    warnings.append(list);
+  }
+
+  function replaceOptions(select, options, selectedValue, placeholder, preferredId) {
+    const validIds = new Set(options.map((option) => String(option.id)));
+    const nextValue = validIds.has(selectedValue) ? selectedValue : String(preferredId || "");
+    select.replaceChildren();
+    if (placeholder) {
+      const empty = new Option(placeholder, "");
+      empty.selected = !nextValue;
+      select.add(empty);
+    }
+    options.forEach((option) => {
+      const element = new Option(option.name, String(option.id));
+      element.selected = String(option.id) === nextValue;
+      select.add(element);
+    });
+  }
+
+  function updateProjectOptions(options) {
+    const selectedTracker = tracker.value;
+    const selectedPriority = priority.value;
+    const selectedAssignee = assignee.value;
+    const demandTracker = options.trackers.find((item) => item.name === "Demanda");
+    const defaultPriority = options.priorities.find((item) => item.is_default);
+    replaceOptions(
+      tracker,
+      options.trackers,
+      selectedTracker,
+      "Nenhum tracker disponível",
+      demandTracker?.id || options.trackers[0]?.id,
+    );
+    replaceOptions(priority, options.priorities, selectedPriority, "Padrão", defaultPriority?.id);
+    replaceOptions(assignee, options.assignees, selectedAssignee, "Não atribuído");
+    showWarnings(options.warnings || []);
+  }
+
+  async function loadProjectOptions() {
+    const projectId = project.value;
+    if (!projectId) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/demand-options`, {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("project-options-unavailable");
+      }
+      updateProjectOptions(await response.json());
+    } catch (_error) {
+      showWarnings(
+        ["Não foi possível atualizar as opções do projeto. As opções atuais foram mantidas."],
+        true,
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  project.addEventListener("change", loadProjectOptions);
+})();

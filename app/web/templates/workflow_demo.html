@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/demands.css">{% endblock %}
+{% block breadcrumb %}Demonstração do Workflow{% endblock %}
+{% block content %}
+<header class="demands-header"><div><h1>Demonstração ponta a ponta</h1><p>Roteiro read-only: cada tela consulta o Redmine em tempo real.</p></div><a class="button" href="/">Voltar ao Dashboard</a></header>
+<ol class="workflow-events"><li><a href="/">1. Abrir Dashboard</a></li><li><a href="/demands/new">2. Registrar Nova Demanda</a></li><li>3. Abrir a issue no Redmine e mudar o status manualmente.</li><li><a href="/demands">4. Retornar à Central e atualizar a consulta</a></li><li>5. Abrir o detalhe para visualizar status e journals.</li></ol>
+{% if center.error %}<section class="empty" role="alert"><p>{{ center.error }}</p><a href="/environment">Diagnóstico</a></section>{% elif center.issues %}<section class="card"><h2>Demandas disponíveis para demonstração</h2><ul>{% for issue in center.issues %}<li><a href="/demands/{{ issue.id }}">#{{ issue.id }} — {{ issue.subject }}</a> · {{ issue.status }}</li>{% endfor %}</ul></section>{% else %}<section class="empty"><p>Nenhuma demanda disponível.</p></section>{% endif %}
+{% endblock %}

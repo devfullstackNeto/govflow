@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     redmine_url: str | None = None
     redmine_api_key: str | None = Field(default=None, exclude=True)
     redmine_tracker_id: int | None = None
+    redmine_tracker_name: str = "Demanda"
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:

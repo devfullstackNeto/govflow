@@ -1,0 +1,25 @@
+.demands-header { align-items: center; display: flex; gap: 1rem; justify-content: space-between; margin-bottom: 1rem; }
+.demands-header h1 { margin-bottom: .25rem; }
+.demands-header p { margin: 0; }
+.filter-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.filter-grid label { display: grid; gap: .35rem; }
+.filter-actions, .pagination { align-items: center; display: flex; gap: .75rem; margin-top: 1rem; }
+.demand-count { color: var(--text-muted, #52606d); }
+.demand-table th { white-space: nowrap; }
+.demand-status-badge { background: var(--color-primary-soft, #e7f0ff); color: var(--color-primary, #164f86); }
+.demand-priority-badge { background: var(--color-warning-soft, #fff4dc); color: var(--color-warning, #8a5600); }
+.detail-grid { display: grid; gap: 1rem; grid-template-columns: minmax(260px, .8fr) minmax(300px, 1.2fr); margin-bottom: 1rem; }
+.demand-description { white-space: pre-wrap; }
+.journal-timeline { display: grid; gap: 1rem; list-style: none; padding-left: 0; }
+.journal-timeline li { border-left: 3px solid var(--color-primary, #164f86); padding-left: 1rem; }
+.workflow-steps { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); list-style: none; padding: 0; }
+.workflow-step { border: 1px solid var(--border-color, #d9e2ec); display: grid; gap: .25rem; padding: .75rem; }
+.workflow-step span { border-radius: 50%; display: grid; font-weight: 700; height: 1.6rem; place-items: center; width: 1.6rem; }
+.workflow-step.completed { border-color: var(--color-success, #1d7a46); }
+.workflow-step.completed span { background: var(--color-success, #1d7a46); color: #fff; }
+.workflow-step.current { border: 2px solid var(--color-primary, #164f86); }
+.workflow-step.current span { background: var(--color-primary, #164f86); color: #fff; }
+.workflow-step.future span { background: var(--color-neutral-soft, #edf2f7); }
+.workflow-events { display: grid; gap: .4rem; }
+.eyebrow { color: var(--text-muted, #52606d); font-weight: 600; }
+@media (max-width: 720px) { .demands-header { align-items: flex-start; flex-direction: column; } .detail-grid { grid-template-columns: 1fr; } }
