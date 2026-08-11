@@ -90,7 +90,7 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   top: 0;
   background: var(--color-surface);
 }
-.sidebar:hover { box-shadow: var(--shadow-md); }
+.page-header { margin-bottom: var(--space-4); }.page-header h1 { margin: 0; color: var(--color-navy); font-size: var(--font-size-2xl); letter-spacing: -.03em; }.page-header p { margin: var(--space-1) 0 0; color: var(--color-text-muted); }.wizard-header { margin-bottom: var(--space-3); }.wizard-header .eyebrow { margin-bottom: var(--space-1); color: var(--color-primary); font-size: var(--font-size-xs); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }.success-hero { margin-bottom: var(--space-4); }.success-hero h1 { margin: 0; color: var(--color-navy); }.success-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }.ai-shortcut { margin-top: var(--space-3); padding: 0; border: 0; box-shadow: none; background: transparent; }
 
 @media (max-width: 600px) {
   .stepper { align-items: flex-start; flex-direction: column; }

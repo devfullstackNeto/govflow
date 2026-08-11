@@ -4,7 +4,7 @@
 {% set data = form_data|default({}) %}
 {% set errors = validation_errors|default({}) %}
 {% set has_default_priority = priorities|default([])|selectattr('is_default')|list %}
-<h1>Central de Registro de Demandas</h1>
+<header class="page-header wizard-header"><p class="eyebrow">Central de Demandas</p><h1>Nova Demanda</h1><p>Registre uma necessidade institucional em quatro etapas.</p></header>
 {% if error_message %}
 <p class="error" role="alert" aria-live="assertive">{{ error_message }}</p>
 {% elif error %}
@@ -29,7 +29,7 @@
   data-server-error-step="{% if errors.get('project_id') %}1{% elif errors.get('tracker_id') or errors.get('priority_id') or errors.get('assigned_to_id') or errors.get('due_date') %}3{% endif %}"
 >
   <fieldset data-step="1">
-    <legend>Origem</legend>
+    <legend>Origem <small>Identifique a demanda e seu projeto institucional.</small></legend>
     <label>Área solicitante
       <input name="requester_area" required value="{{ data.get('requester_area', '') }}">
     </label>
@@ -54,7 +54,7 @@
   </fieldset>
 
   <fieldset data-step="2">
-    <legend>Necessidade</legend>
+    <legend>Necessidade <small>Descreva o contexto e o resultado esperado.</small></legend>
     <label>Título
       <input name="title" required maxlength="255" value="{{ data.get('title', '') }}">
     </label>
@@ -73,7 +73,7 @@
   </fieldset>
 
   <fieldset data-step="3">
-    <legend>Classificação</legend>
+    <legend>Classificação <small>Defina o tratamento inicial da demanda.</small></legend>
     <label>Tracker
       <select id="tracker-id" name="tracker_id"{% if errors.get('tracker_id') %} aria-invalid="true" aria-describedby="tracker_id-error"{% endif %}>
         {% for t in trackers|default([]) %}
@@ -116,7 +116,7 @@
   </fieldset>
 
   <fieldset data-step="4">
-    <legend>Revisão</legend>
+    <legend>Revisão <small>Confira os dados antes do envio ao Redmine.</small></legend>
     <div id="wizard-summary" aria-live="polite" class="empty">Preencha as etapas para revisar.</div>
   </fieldset>
 

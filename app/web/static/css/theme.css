@@ -1,25 +1,39 @@
 :root {
-  --color-primary: #0b2f5b;
-  --color-primary-hover: #164b86;
+  --color-navy: #12345a;
+  --color-primary: #174f87;
+  --color-primary-hover: #123e6b;
   --color-action: #1769c2;
-  --color-background: #f3f6fa;
+  --color-action-soft: #eaf3fc;
+  --color-background: #f5f7fa;
   --color-surface: #ffffff;
+  --color-surface-subtle: #f8fafc;
   --color-border: #d9e2ec;
+  --color-border-strong: #b8c7d8;
   --color-text: #172b4d;
   --color-text-muted: #5e6c84;
-  --color-success: #157347;
-  --color-warning: #a15c00;
+  --color-success: #18794e;
+  --color-success-soft: #e9f7ef;
+  --color-warning: #9a6700;
+  --color-warning-soft: #fff6df;
   --color-danger: #b42318;
+  --color-danger-soft: #fef0ef;
+  --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-size-xs: .75rem;
+  --font-size-sm: .875rem;
+  --font-size-base: .9375rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 2rem;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
-  --shadow-sm: 0 1px 3px rgb(11 47 91 / 10%);
-  --shadow-md: 0 8px 24px rgb(11 47 91 / 12%);
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-5: 24px; --space-6: 32px;
-}
-
-[data-theme="dark"] {
-  --color-background: #101923; --color-surface: #172433; --color-border: #2e4053;
-  --color-text: #edf4ff; --color-text-muted: #b6c2cf;
+  --shadow-sm: 0 1px 2px rgb(15 40 70 / 6%);
+  --shadow-md: 0 8px 24px rgb(15 40 70 / 10%);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
 }

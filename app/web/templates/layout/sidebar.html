@@ -1,13 +1,23 @@
+{% from "layout/icons.html" import icon %}
 <aside class="sidebar" aria-label="Navegação principal">
-  <a class="sidebar-brand" href="/"><span class="brand-mark" aria-hidden="true">G</span><span>GovFlow<small>Governança do<br>Ciclo de Software</small></span></a>
+  <a class="sidebar-brand" href="/">
+    <span class="brand-mark" aria-hidden="true">G</span>
+    <span class="brand-name">GovFlow<small>Governança do Ciclo de Software</small></span>
+  </a>
   <nav class="sidebar-nav">
-    <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>⌂ <span>Dashboard</span></a>
-    <a href="#">▣ <span>Projetos</span></a>
-    <a href="/demands"{% if request.url.path == '/demands' %} aria-current="page"{% endif %}>☷ <span>Demandas</span></a>
-    <a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>＋ <span>Nova Demanda</span></a>
-    <a href="#">☑ <span>Requisitos</span></a><a href="#">▥ <span>Indicadores</span></a><a href="#">▤ <span>Governança</span></a>
-    <a href="/admin/infrastructure"{% if request.url.path == '/admin/infrastructure' %} aria-current="page"{% endif %}>⚙ <span>Administração</span></a>
-    <a href="/ai"{% if request.url.path.startswith('/ai') %} aria-current="page"{% endif %}>◌ <span>IA / Sugestões Inteligentes</span></a>
+    <p class="nav-group">Visão Geral</p>
+    <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Dashboard</span></a>
+    <p class="nav-group">Demandas</p>
+    <a href="/demands"{% if request.url.path == '/demands' or (request.url.path.startswith('/demands/') and request.url.path != '/demands/new') %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Central de Demandas</span></a>
+    <a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>Nova Demanda</span></a>
+    <p class="nav-group">Engenharia</p>
+    <span class="sidebar-disabled">{{ icon('folder') }}<span>Projetos</span><small class="nav-tag">Em evolução</small></span>
+    <span class="sidebar-disabled">{{ icon('flow') }}<span>Enterprise Architect</span><small class="nav-tag">Em evolução</small></span>
+    <p class="nav-group">Governança</p>
+    <a href="/demo/workflow"{% if request.url.path == '/demo/workflow' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Fluxo de demonstração</span></a>
+    <a href="/admin/infrastructure"{% if request.url.path == '/admin/infrastructure' %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Administração</span></a>
+    <p class="nav-group">Experimental</p>
+    <a href="/ai"{% if request.url.path.startswith('/ai') %} aria-current="page"{% endif %}>{{ icon('spark') }}<span>Sugestões Inteligentes</span><small class="nav-tag">Local</small></a>
   </nav>
-  <div class="sidebar-meta"><strong>v0.3.0a0</strong><br><span class="sidebar-badge">Python</span><span class="sidebar-badge">Docker</span><span class="sidebar-badge">Redmine</span></div>
+  <div class="sidebar-meta"><span class="sidebar-version">GovFlow v0.3.0-alpha</span><span class="sidebar-badge">Python</span><span class="sidebar-badge">Docker</span><span class="sidebar-badge">Redmine</span></div>
 </aside>

@@ -5,10 +5,10 @@
 {% if detail.error %}
 <section class="empty demand-unavailable" role="alert"><h1>Demanda indisponível</h1><p>{{ detail.error }}</p><p><a href="/demands">Voltar à Central de Demandas</a> · <a href="/environment">Diagnóstico do ambiente</a></p></section>
 {% else %}
-<header class="demands-header"><div><p class="eyebrow">Demanda #{{ detail.issue.id }}</p><h1>{{ detail.issue.subject }}</h1><p>Atualizada em {{ detail.issue.updated_at }}</p></div><div>{% if detail.issue.redmine_url %}<a class="button" href="{{ detail.issue.redmine_url }}/issues/{{ detail.issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %} <a class="button button-secondary" href="/demands">Voltar</a></div></header>
-<section class="detail-grid">
-  <article class="card"><h2>Dados da demanda</h2><dl><dt>Projeto</dt><dd>{{ detail.issue.project }}</dd><dt>Tracker</dt><dd>{{ detail.issue.tracker }}</dd><dt>Status</dt><dd><span class="badge demand-status-badge">{{ detail.issue.status }}</span></dd><dt>Prioridade</dt><dd><span class="badge demand-priority-badge">{{ detail.issue.priority }}</span></dd><dt>Responsável</dt><dd>{{ detail.issue.assignee }}</dd><dt>Autor</dt><dd>{{ detail.issue.author }}</dd><dt>Criação</dt><dd>{{ detail.issue.created_at }}</dd><dt>Atualização</dt><dd>{{ detail.issue.updated_at }}</dd></dl></article>
-  <article class="card"><h2>Descrição</h2><div class="demand-description">{{ detail.issue.description }}</div></article>
+<header class="demands-header page-header"><div><p class="eyebrow">Demanda #{{ detail.issue.id }}</p><h1>{{ detail.issue.subject }}</h1><p>Atualizada em {{ detail.issue.updated_at }}</p></div><div>{% if detail.issue.redmine_url %}<a class="button" href="{{ detail.issue.redmine_url }}/issues/{{ detail.issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %} <a class="button button-secondary" href="/demands">Voltar</a></div></header>
+<section class="detail-grid detail-summary">
+  <article class="card"><h2>Resumo</h2><dl><dt>Projeto</dt><dd>{{ detail.issue.project }}</dd><dt>Tracker</dt><dd>{{ detail.issue.tracker }}</dd><dt>Status</dt><dd><span class="badge demand-status-badge">{{ detail.issue.status }}</span></dd><dt>Prioridade</dt><dd><span class="badge demand-priority-badge">{{ detail.issue.priority }}</span></dd><dt>Responsável</dt><dd>{{ detail.issue.assignee }}</dd><dt>Autor</dt><dd>{{ detail.issue.author }}</dd><dt>Criação</dt><dd>{{ detail.issue.created_at }}</dd><dt>Atualização</dt><dd>{{ detail.issue.updated_at }}</dd></dl></article>
+  <article class="card"><h2>Contexto da demanda</h2><div class="demand-description">{{ detail.issue.description }}</div></article>
 </section>
 <section class="card workflow-progress" aria-labelledby="workflow-title">
   <h2 id="workflow-title">Fluxo institucional</h2>
@@ -19,7 +19,7 @@
 </section>
 <section class="detail-grid" aria-label="Checklists institucionais">
   {% for checklist in detail.checklists %}
-  <article class="card"><h2>{{ checklist.title }}</h2><p><span class="badge">{% if checklist.complete %}Checklist completo{% else %}Checklist pendente{% endif %}</span></p><p>{{ checklist.completed_items }} de {{ checklist.total_items }} itens concluídos.</p><small>Revisão humana obrigatória; o Redmine padrão não aplica bloqueio automático por status.</small></article>
+  <article class="card checklist-card"><div><h2>{{ checklist.title }}</h2><span class="badge">{% if checklist.complete %}Checklist completo{% else %}Checklist pendente{% endif %}</span></div><strong>{{ checklist.completed_items }}<small>/{{ checklist.total_items }} concluídos</small></strong><progress value="{{ checklist.completed_items }}" max="{{ checklist.total_items }}"></progress><small>Revisão humana obrigatória; o Redmine padrão não aplica bloqueio automático por status.</small></article>
   {% endfor %}
 </section>
 <section class="card"><h2>Campos personalizados</h2>{% if detail.issue.custom_fields %}<dl>{% for name, value in detail.issue.custom_fields %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>{% else %}<p>Sem campos personalizados disponíveis.</p>{% endif %}</section>
