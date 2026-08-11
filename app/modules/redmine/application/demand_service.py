@@ -13,6 +13,10 @@ class DemandInput(BaseModel):
     description: str = Field(min_length=3, max_length=10_000)
     priority_id: int | None = None
     requester: str = Field(min_length=2, max_length=120)
+    tracker_id: int | None = None
+    assigned_to_id: int | None = None
+    due_date: str | None = None
+    custom_fields: list[dict[str, object]] | None = None
 
     @field_validator("requester_area", "title", "description", "requester")
     @classmethod
@@ -38,10 +42,16 @@ class CreateDemandUseCase:
         )
         issue: dict[str, object] = {
             "project_id": demand.project_id,
-            "tracker_id": self._tracker_id,
+            "tracker_id": demand.tracker_id or self._tracker_id,
             "subject": demand.title,
             "description": description,
         }
         if demand.priority_id:
             issue["priority_id"] = demand.priority_id
+        if demand.assigned_to_id:
+            issue["assigned_to_id"] = demand.assigned_to_id
+        if demand.due_date:
+            issue["due_date"] = demand.due_date
+        if demand.custom_fields:
+            issue["custom_fields"] = demand.custom_fields
         return self._writer.create(issue)

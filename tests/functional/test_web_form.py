@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app.modules.redmine.application.models import IssuePriority, Project
+from app.modules.redmine.application.models import IssuePriority, Project, Tracker
 from app.web import main
 
 
@@ -9,6 +9,12 @@ class FakeReader:
         projects = [Project(id=1, name="PDS", identifier="pds")]
         priorities = [IssuePriority(id=1, name="Normal")]
         return projects, priorities, []
+
+    def trackers(self):
+        return [Tracker(id=2, name="Demanda")]
+
+    def users(self):
+        return []
 
 
 class FakeWriter:
@@ -19,7 +25,11 @@ class FakeWriter:
 
 
 def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
-    monkeypatch.setattr(main, "_services", lambda: (FakeReader(), FakeWriter(), "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "_services",
+        lambda: (FakeReader(), FakeWriter(), "http://redmine"),
+    )
     client = TestClient(main.app)
 
     response = client.post(
@@ -34,4 +44,14 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert "Issue #9 criada" in response.text
+    assert "Demanda criada com sucesso" in response.text
+    assert "Issue #9" in response.text
+    assert "PDS" in response.text
+    assert "Demanda" in response.text
+    assert "Normal" in response.text
+    assert "## Necessidade" in response.text
+    assert "http://redmine/issues/9" in response.text
+    assert "Registrar nova demanda" in response.text
+    assert "Ver Dashboard" in response.text
+    assert "Ver Demandas" in response.text
+    assert "Abrir no Redmine" in response.text

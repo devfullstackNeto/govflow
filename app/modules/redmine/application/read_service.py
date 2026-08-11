@@ -47,3 +47,18 @@ class RedmineReadService:
         """Localiza um tracker pelo nome para configuração automática do portal."""
 
         return next((item.id for item in self._provider.trackers.list() if item.name == name), None)
+
+    def trackers(self):
+        """Lista trackers para as telas read-only do Portal."""
+
+        return self._provider.trackers.list()
+
+    def users(self):
+        """Lista responsáveis quando a API permitir sua consulta."""
+
+        return self._provider.users.list()
+
+    def custom_fields(self):
+        """Lista campos personalizados por meio da API exclusivamente de leitura."""
+
+        return self._provider.custom_fields.list()

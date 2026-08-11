@@ -1,5 +1,25 @@
 # GovFlow
 
+## Release v0.3.0-alpha
+
+O alpha reúne a arquitetura Clean Architecture, o Portal V2 com Dashboard Executivo,
+o Wizard de Demandas, integração Redmine e bootstrap declarativo. As limitações desta
+versão incluem ausência de IA, Enterprise Architect e integrações GitHub/GitLab. O
+roadmap até a versão 2.0 está em [docs/roadmap.md](docs/roadmap.md).
+
+O Wizard resolve campos personalizados de issue pelo nome, sem IDs fixos. Quando um
+campo não é compatível ou não está disponível, o dado permanece na descrição
+estruturada da demanda.
+
+O Portal utiliza o Design System corporativo documentado em
+[docs/design_system.md](docs/design_system.md).
+
+O polimento UX utiliza CSS nativo para microinterações, acessibilidade de foco,
+responsividade e preparação do tema escuro, sem dependências de frontend.
+
+O AI Core inclui um FakeProvider local e determinístico para artefatos de engenharia,
+sem chamadas a serviços externos.
+
 Fundação do framework para implantação automatizada do Processo de Desenvolvimento de Software (PDS), com futuras integrações ao Redmine.
 
 ## Requisitos

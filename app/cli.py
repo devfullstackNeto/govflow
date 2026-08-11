@@ -14,7 +14,9 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 admin_app = typer.Typer(help="Diagnósticos read-only da infraestrutura Redmine.")
+ai_app = typer.Typer(help="Arquitetura de IA local usando somente o provider falso.")
 app.add_typer(admin_app, name="admin")
+app.add_typer(ai_app, name="ai")
 
 
 @app.callback()
@@ -90,6 +92,32 @@ def validate_container(container: str | None = typer.Option(None, "--container")
         return
     Console().print(status.detail or "Container Redmine não está ativo.")
     raise typer.Exit(code=1)
+
+
+@ai_app.command("doctor")
+def ai_doctor() -> None:
+    """Verifica o provider simulado, sem realizar chamadas externas."""
+    from app.modules.ai.providers import FakeProvider
+
+    Console().print("OK" if FakeProvider().health() else "Indisponível")
+
+
+@ai_app.command("providers")
+def ai_providers() -> None:
+    """Lista providers disponíveis nesta Sprint."""
+    Console().print("fake (local, sem API externa)")
+
+
+@ai_app.command("demo")
+def ai_demo() -> None:
+    """Exibe uma sugestão determinística do provider falso."""
+    from app.modules.ai.domain.models import AiRequest, PromptMetadata
+    from app.modules.ai.providers import FakeProvider
+
+    response = FakeProvider().generate_user_story(
+        AiRequest(prompt="Demonstração", metadata=PromptMetadata(template="user_story"))
+    )
+    Console().print(response.content)
 
 
 def main() -> None:

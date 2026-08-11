@@ -1,5 +1,6 @@
 """MVP FastAPI que consome casos de uso, sem acoplar templates ao cliente HTTP."""
 
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
@@ -11,12 +12,19 @@ from pydantic import ValidationError
 from app.infrastructure.configuration import ConfigManager
 from app.infrastructure.health_check import HealthCheck
 from app.modules.redmine.admin import AdminDoctor
-from app.modules.redmine.application.demand_service import CreateDemandUseCase, DemandInput
+from app.modules.redmine.application.demand_service import CreateDemandUseCase
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.client import RedmineClient
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
+from app.web.dto.demand_wizard import DemandClassification, DemandNeed, DemandOrigin
+from app.web.services.custom_field_mapping_service import (
+    CustomFieldMapping,
+    CustomFieldMappingService,
+)
 from app.web.services.dashboard_service import DashboardService
+from app.web.services.demand_validation_service import DemandValidationService
+from app.web.services.demand_wizard_service import DemandWizardService
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -65,6 +73,7 @@ def new_demand(request: Request):
             name="demand_form.html",
             context=_context(request, error="Configure Redmine e GOVFLOW_REDMINE_TRACKER_ID."),
         )
+    trackers = reader.trackers()
     return templates.TemplateResponse(
         request=request,
         name="demand_form.html",
@@ -72,6 +81,9 @@ def new_demand(request: Request):
             request,
             projects=reader.demand_options()[0],
             priorities=reader.demand_options()[1],
+            trackers=trackers,
+            users=reader.users(),
+            demand_tracker_available=any(tracker.name == "Demanda" for tracker in trackers),
         ),
     )
 
@@ -85,21 +97,137 @@ def create_demand(
     description: str = Form(...),
     priority_id: int | None = Form(None),
     requester: str = Form(...),
+    sistema: str = Form("Não informado"),
+    objetivo: str = Form("Não informado"),
+    beneficio_esperado: str | None = Form(None),
+    tracker_id: int | None = Form(None),
+    assigned_to_id: int | None = Form(None),
+    urgencia: str = Form("Normal"),
+    due_date: str | None = Form(None),
 ):
     reader, writer, base_url = _services()
     if reader is None or writer is None or base_url is None:
         return RedirectResponse("/demands/new", status_code=303)
+
+    form_data = {
+        "project_id": project_id,
+        "requester_area": requester_area,
+        "title": title,
+        "description": description,
+        "priority_id": priority_id,
+        "requester": requester,
+        "sistema": sistema,
+        "objetivo": objetivo,
+        "beneficio_esperado": beneficio_esperado,
+        "tracker_id": tracker_id,
+        "assigned_to_id": assigned_to_id,
+        "urgencia": urgencia,
+        "due_date": due_date,
+    }
     try:
-        issue = writer.execute(
-            DemandInput(
-                project_id=project_id,
-                requester_area=requester_area,
-                title=title,
-                description=description,
-                priority_id=priority_id,
-                requester=requester,
-            )
+        projects, priorities, _ = reader.demand_options()
+        trackers = reader.trackers()
+        users = reader.users()
+    except Exception:
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_form.html",
+            context=_context(
+                request,
+                error_message="N\u00e3o foi poss\u00edvel carregar os cat\u00e1logos do Redmine.",
+                form_data=form_data,
+                validation_errors={},
+                projects=[],
+                trackers=[],
+                priorities=[],
+                users=[],
+                demand_tracker_available=False,
+            ),
+            status_code=200,
         )
+
+    effective_tracker_id = tracker_id or next(
+        (tracker.id for tracker in trackers if tracker.name == "Demanda"),
+        trackers[0].id if trackers else getattr(writer, "_tracker_id", None),
+    )
+    effective_priority_id = priority_id or next(
+        (priority.id for priority in priorities if priority.is_default),
+        priorities[0].id if priorities else None,
+    )
+    validation = DemandValidationService().validate(
+        project_id=project_id,
+        tracker_id=effective_tracker_id,
+        priority_id=effective_priority_id,
+        assigned_to_id=assigned_to_id,
+        due_date=due_date,
+        projects=projects,
+        trackers=trackers,
+        priorities=priorities,
+        users=users,
+    )
+    if tracker_id is None and not trackers:
+        validation.errors.pop("tracker_id", None)
+        validation = type(validation)(
+            valid=not validation.errors,
+            errors=validation.errors,
+        )
+    if not validation.valid:
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_form.html",
+            context=_context(
+                request,
+                error_message="Revise os campos destacados antes de continuar.",
+                form_data=form_data,
+                validation_errors=validation.errors,
+                projects=projects,
+                trackers=trackers,
+                priorities=priorities,
+                users=users,
+                demand_tracker_available=any(
+                    tracker.name == "Demanda" for tracker in trackers
+                ),
+            ),
+            status_code=200,
+        )
+
+    try:
+        mappings = [
+            CustomFieldMapping("Área Solicitante", requester_area),
+            CustomFieldMapping("Solicitante", requester),
+            CustomFieldMapping("Sistema", sistema),
+            CustomFieldMapping("Objetivo", objetivo),
+            CustomFieldMapping("Benefício Esperado", beneficio_esperado),
+            CustomFieldMapping("Urgência Declarada", urgencia),
+        ]
+        try:
+            resolution = CustomFieldMappingService().resolve(reader.custom_fields(), mappings)
+        except Exception:
+            resolution = CustomFieldMappingService().resolve([], mappings)
+        wizard = DemandWizardService()
+        summary = wizard.build_summary(
+            DemandOrigin(
+                area=requester_area,
+                sistema=sistema,
+                solicitante=requester,
+                project_id=project_id,
+            ),
+            DemandNeed(
+                titulo=title,
+                descricao=description,
+                objetivo=objetivo,
+                beneficio_esperado=beneficio_esperado,
+            ),
+            DemandClassification(
+                tracker_id=effective_tracker_id,
+                priority_id=effective_priority_id,
+                assigned_to_id=assigned_to_id,
+                urgencia=urgencia,
+                due_date=due_date or None,
+            ),
+            custom_field_names=resolution.found_names,
+        )
+        issue = writer.execute(wizard.to_create_demand_input(summary, resolution.custom_fields))
     except ValidationError as error:
         return templates.TemplateResponse(
             request=request,
@@ -107,11 +235,64 @@ def create_demand(
             context=_context(request, error=str(error)),
             status_code=422,
         )
+    except Exception:
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_error.html",
+            context=_context(request),
+            status_code=502,
+        )
     return templates.TemplateResponse(
         request=request,
         name="demand_success.html",
-        context=_context(request, issue=issue, issue_url=f"{base_url}/issues/{issue.id}"),
+        context=_context(
+            request,
+            issue=issue,
+            issue_url=f"{base_url}/issues/{issue.id}",
+            summary=summary,
+            project_name=next(
+                (project.name for project in projects if project.id == project_id),
+                "Indisponível",
+            ),
+            tracker_name=next(
+                (tracker.name for tracker in trackers if tracker.id == effective_tracker_id),
+                "Indisponível",
+            ),
+            priority_name=next(
+                (priority.name for priority in priorities if priority.id == effective_priority_id),
+                "Padrão",
+            ),
+            assignee_name=next(
+                (user.firstname or user.login for user in users if user.id == assigned_to_id),
+                "Não atribuído",
+            ),
+            due_date=due_date,
+            created_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+            environment=ConfigManager().load().app_name,
+        ),
     )
+
+
+@app.get("/ai")
+def ai_index(request: Request):
+    return templates.TemplateResponse(request=request, name="ai/index.html", context=_context(request))
+
+
+@app.get("/ai/suggestions")
+def ai_suggestions_form(request: Request):
+    return templates.TemplateResponse(request=request, name="ai/suggestions_form.html", context=_context(request))
+
+
+@app.post("/ai/suggestions")
+def ai_suggestions(request: Request, title: str = Form(...), description: str = Form(...), objetivo: str = Form(...), beneficio: str | None = Form(None), area: str = Form(...), sistema: str = Form(...), solicitante: str = Form(...)):
+    from app.modules.ai.application.service import AiService
+    from app.modules.ai.providers import FakeProvider
+    try:
+        summary = DemandWizardService().build_summary(DemandOrigin(area=area, sistema=sistema, solicitante=solicitante, project_id=1), DemandNeed(titulo=title, descricao=description, objetivo=objetivo, beneficio_esperado=beneficio), DemandClassification())
+        result = AiService(FakeProvider()).generate(summary)
+    except ValidationError:
+        return templates.TemplateResponse(request=request, name="ai/suggestions_form.html", context=_context(request, error="Revise os campos informados."), status_code=200)
+    return templates.TemplateResponse(request=request, name="ai/suggestions_result.html", context=_context(request, result=result))
 
 
 @app.get("/demands")

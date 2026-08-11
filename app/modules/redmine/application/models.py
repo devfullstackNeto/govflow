@@ -49,6 +49,8 @@ class CustomField(RedmineModel):
     name: str
     field_format: str
     customized_type: str | None = None
+    visible: bool | None = None
+    possible_values: list[str] | None = None
 
 
 class IssuePriority(RedmineModel):

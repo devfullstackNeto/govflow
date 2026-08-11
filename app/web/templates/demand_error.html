@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Falha ao criar demanda{% endblock %}
+{% block content %}
+<h1>Não foi possível criar a demanda</h1>
+<p class="error" role="alert">O Redmine não confirmou o registro. Revise os dados e tente novamente.</p>
+<p><a class="button" href="/demands/new">Voltar para Nova Demanda</a></p>
+{% endblock %}
