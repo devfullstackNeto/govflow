@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -45,3 +46,37 @@ def test_wizard_warns_when_demand_tracker_is_unavailable(monkeypatch) -> None:
     response = TestClient(main.app).get("/demands/new")
 
     assert "Tracker Demanda indisponível" in response.text
+
+
+def test_wizard_exposes_accessible_navigation_and_review_structure(monkeypatch) -> None:
+    monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
+    response = TestClient(main.app).get("/demands/new")
+
+    assert response.status_code == 200
+    assert response.text.count('data-stepper-item') == 4
+    assert 'aria-current="step"' in response.text
+    assert 'id="wizard-step-status"' in response.text
+    assert "Etapa 1 de 4" in response.text
+    assert 'id="wizard-progress"' in response.text
+    assert 'type="button" data-previous' in response.text
+    assert 'type="button" data-next' in response.text
+    assert 'type="submit" data-submit' in response.text
+    assert 'id="wizard-summary"' in response.text
+    assert response.text.count('data-count-output') == 3
+
+
+def test_wizard_script_has_step_bounds_and_friendly_review_labels() -> None:
+    script_path = Path(main.BASE_DIR) / "static" / "js" / "demand_wizard.js"
+    script = script_path.read_text(encoding="utf-8")
+
+    assert "if (currentStep >= lastStep" in script
+    assert "if (currentStep <= 0)" in script
+    assert 'item.classList.toggle("active", isCurrent)' in script
+    assert 'item.classList.toggle("completed", index < currentStep)' in script
+    assert 'item.setAttribute("aria-current", "step")' in script
+    assert "Etapa ${stepNumber} de ${steps.length}" in script
+    assert 'label: "Área Solicitante"' in script
+    assert 'label: "Projeto", select: true' in script
+    assert 'label: "Prioridade", select: true' in script
+    assert "fieldValue(name)" in script
+    assert "textContent" in script

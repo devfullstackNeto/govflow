@@ -5,7 +5,7 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
-## [0.3.0-alpha] - 2026-07-15
+## [0.3.0a0] - 2026-07-15
 
 ### Added
 

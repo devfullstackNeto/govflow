@@ -275,24 +275,64 @@ def create_demand(
 
 @app.get("/ai")
 def ai_index(request: Request):
-    return templates.TemplateResponse(request=request, name="ai/index.html", context=_context(request))
+    return templates.TemplateResponse(
+        request=request,
+        name="ai/index.html",
+        context=_context(request),
+    )
 
 
 @app.get("/ai/suggestions")
 def ai_suggestions_form(request: Request):
-    return templates.TemplateResponse(request=request, name="ai/suggestions_form.html", context=_context(request))
+    return templates.TemplateResponse(
+        request=request,
+        name="ai/suggestions_form.html",
+        context=_context(request),
+    )
 
 
 @app.post("/ai/suggestions")
-def ai_suggestions(request: Request, title: str = Form(...), description: str = Form(...), objetivo: str = Form(...), beneficio: str | None = Form(None), area: str = Form(...), sistema: str = Form(...), solicitante: str = Form(...)):
+def ai_suggestions(
+    request: Request,
+    title: str = Form(...),
+    description: str = Form(...),
+    objetivo: str = Form(...),
+    beneficio: str | None = Form(None),
+    area: str = Form(...),
+    sistema: str = Form(...),
+    solicitante: str = Form(...),
+):
     from app.modules.ai.application.service import AiService
     from app.modules.ai.providers import FakeProvider
     try:
-        summary = DemandWizardService().build_summary(DemandOrigin(area=area, sistema=sistema, solicitante=solicitante, project_id=1), DemandNeed(titulo=title, descricao=description, objetivo=objetivo, beneficio_esperado=beneficio), DemandClassification())
+        summary = DemandWizardService().build_summary(
+            DemandOrigin(
+                area=area,
+                sistema=sistema,
+                solicitante=solicitante,
+                project_id=1,
+            ),
+            DemandNeed(
+                titulo=title,
+                descricao=description,
+                objetivo=objetivo,
+                beneficio_esperado=beneficio,
+            ),
+            DemandClassification(),
+        )
         result = AiService(FakeProvider()).generate(summary)
     except ValidationError:
-        return templates.TemplateResponse(request=request, name="ai/suggestions_form.html", context=_context(request, error="Revise os campos informados."), status_code=200)
-    return templates.TemplateResponse(request=request, name="ai/suggestions_result.html", context=_context(request, result=result))
+        return templates.TemplateResponse(
+            request=request,
+            name="ai/suggestions_form.html",
+            context=_context(request, error="Revise os campos informados."),
+            status_code=200,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="ai/suggestions_result.html",
+        context=_context(request, result=result),
+    )
 
 
 @app.get("/demands")

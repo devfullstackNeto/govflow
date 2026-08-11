@@ -1,6 +1,6 @@
 # GovFlow
 
-## Release v0.3.0-alpha
+## Release v0.3.0a0
 
 O alpha reúne a arquitetura Clean Architecture, o Portal V2 com Dashboard Executivo,
 o Wizard de Demandas, integração Redmine e bootstrap declarativo. As limitações desta
