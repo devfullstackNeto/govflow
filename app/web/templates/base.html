@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/static/css/product-experience.css">
   {% block styles %}{% endblock %}
 </head>
-<body>
+<body{% if request.url.path == '/demands/new' %} class="page-demand-wizard"{% endif %}>
   {% include "layout/sidebar.html" %}
   <div class="portal-shell">
     {% include "layout/navbar.html" %}

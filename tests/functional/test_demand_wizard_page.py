@@ -62,7 +62,7 @@ def test_wizard_exposes_accessible_navigation_and_review_structure(monkeypatch) 
     assert "data-next" in response.text
     assert 'type="submit" data-submit' in response.text
     assert 'id="wizard-summary"' in response.text
-    assert response.text.count("data-count-output") == 3
+    assert response.text.count("data-count-output") == 4
     assert "Valor e impacto" in response.text
     assert "Contexto técnico" in response.text
     assert "Evidências" in response.text
