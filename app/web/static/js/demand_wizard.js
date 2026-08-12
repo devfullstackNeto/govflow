@@ -5,6 +5,9 @@
   }
 
   const steps = [...form.querySelectorAll("fieldset[data-step]")];
+  document.querySelectorAll("[data-step-companion]").forEach((field) => {
+    form.querySelector(`[data-step="${field.dataset.stepCompanion}"]`)?.prepend(field);
+  });
   const stepperItems = [...document.querySelectorAll("[data-stepper-item]")];
   const previousButton = form.querySelector("[data-previous]");
   const nextButton = form.querySelector("[data-next]");
@@ -110,14 +113,72 @@
         { name: "objetivo", label: "Objetivo", multiline: true },
         { name: "beneficio_esperado", label: "Benefício Esperado", multiline: true },
       ]),
-      summaryCard("Classificação", [
+      summaryCard("Valor e impacto", [
+        { name: "demand_type", label: "Tipo", select: true },
+        { name: "benefit_type", label: "Benefício", select: true },
+        { name: "risk", label: "Risco", select: true },
+        { name: "urgencia", label: "Urgência", select: true },
+      ]),
+      summaryCard("Contexto técnico e responsáveis", [
         { name: "tracker_id", label: "Tracker", select: true },
         { name: "priority_id", label: "Prioridade", select: true },
         { name: "assigned_to_id", label: "Responsável", select: true },
-        { name: "urgencia", label: "Urgência", select: true },
+        { name: "category_id", label: "Categoria", select: true },
+        { name: "version_id", label: "Versão", select: true },
         { name: "due_date", label: "Data Prevista" },
       ]),
+      summaryCard("Evidências", [
+        { name: "evidence", label: "Referências", multiline: true },
+      ]),
     );
+    renderQualityAlerts(document.querySelector("#review-alerts"));
+  }
+
+  function qualityAlerts() {
+    const alerts = [];
+    const description = form.elements.description.value.trim();
+    const objective = form.elements.objetivo.value.trim();
+    const urgency = form.elements.urgencia.value;
+    const urgencyReason = form.elements.urgency_justification.value.trim();
+    if (description.length < 40) alerts.push("Contexto insuficiente: descreva situação, pessoas afetadas e impacto.");
+    if (objective.length < 25) alerts.push("Objetivo muito curto: informe um resultado verificável.");
+    if (["Alta", "Urgente"].includes(urgency) && urgencyReason.length < 20) alerts.push("Urgência elevada sem justificativa suficiente.");
+    if (!form.elements.evidence.value.trim()) alerts.push("Ausência de evidência ou referência.");
+    if (!form.elements.assigned_to_id.value) alerts.push("Responsável inicial não definido.");
+    const technicalTerms = /\b(api|java|python|banco de dados|microservi[cç]o|framework)\b/i;
+    if (technicalTerms.test(description)) alerts.push("O campo problema parece antecipar uma solução técnica; descreva primeiro a necessidade.");
+    return alerts;
+  }
+
+  function renderQualityAlerts(target = document.querySelector("#quality-alerts")) {
+    if (!target) return;
+    const alerts = qualityAlerts();
+    target.replaceChildren();
+    if (!alerts.length) {
+      const item = document.createElement("li");
+      item.className = "quality-ok";
+      item.textContent = "Registro consistente para revisão humana.";
+      target.append(item);
+      return;
+    }
+    alerts.forEach((message) => {
+      const item = document.createElement("li");
+      item.className = "quality-warning";
+      item.textContent = message;
+      target.append(item);
+    });
+  }
+
+  function renderCompleteness() {
+    const target = document.querySelector("#wizard-completeness");
+    if (!target) return;
+    const checks = [
+      [fieldValue("requester_area") !== "Não informado" && fieldValue("requester") !== "Não informado", "Origem completa", "Origem precisa de área e solicitante"],
+      [form.elements.description.value.trim().length >= 40, "Problema contextualizado", "Problema precisa de mais contexto"],
+      [form.elements.objetivo.value.trim().length >= 25, "Objetivo adequado", "Objetivo precisa explicar o resultado"],
+      [Boolean(form.elements.evidence.value.trim()), "Evidências informadas", "Evidências opcionais não informadas"],
+    ];
+    target.replaceChildren(...checks.map(([ok, yes, no]) => { const li=document.createElement("li"); li.className=ok?"quality-ok":"quality-warning"; li.textContent=ok?yes:no; return li; }));
   }
 
   function validateCurrentStep() {
@@ -165,8 +226,42 @@
     field.addEventListener("input", updateCharacterCounter);
     updateCharacterCounter({ target: field });
   });
+  form.addEventListener("input", () => { renderQualityAlerts(); renderCompleteness(); });
+  form.addEventListener("change", () => { renderQualityAlerts(); renderCompleteness(); });
 
+  renderCompleteness();
   setStep(currentStep);
+})();
+
+(() => {
+  const areaInput = document.querySelector("[data-area-input]");
+  const systemInput = document.querySelector("[data-system-input]");
+  const areaCatalog = document.querySelector("#area-catalog");
+  const systemCatalog = document.querySelector("#system-catalog");
+  if (!areaInput || !systemInput || !areaCatalog || !systemCatalog) return;
+  const systems = [...systemCatalog.querySelectorAll("option")].map((option) => ({
+    value: option.value,
+    area: option.dataset.area,
+  }));
+  function filterSystems() {
+    const selectedArea = [...areaCatalog.querySelectorAll("option")].find(
+      (option) => option.value === areaInput.value,
+    )?.dataset.id;
+    const visible = selectedArea ? systems.filter((item) => item.area === selectedArea) : systems;
+    systemCatalog.replaceChildren(
+      ...visible.map((item) => {
+        const option = document.createElement("option");
+        option.value = item.value;
+        option.dataset.area = item.area;
+        return option;
+      }),
+    );
+    if (selectedArea && !visible.some((item) => item.value === systemInput.value)) {
+      systemInput.value = "";
+    }
+  }
+  areaInput.addEventListener("input", filterSystems);
+  areaInput.addEventListener("change", filterSystems);
 })();
 
 (() => {
@@ -174,6 +269,8 @@
   const tracker = document.querySelector("#tracker-id");
   const priority = document.querySelector("#priority-id");
   const assignee = document.querySelector("#assigned-to-id");
+  const category = document.querySelector("#category-id");
+  const version = document.querySelector("#version-id");
   const loading = document.querySelector("#project-options-loading");
   const warnings = document.querySelector("#project-options-warnings");
 
@@ -234,6 +331,8 @@
     );
     replaceOptions(priority, options.priorities, selectedPriority, "Padrão", defaultPriority?.id);
     replaceOptions(assignee, options.assignees, selectedAssignee, "Não atribuído");
+    replaceOptions(category, options.categories || [], category.value, "Não informada");
+    replaceOptions(version, options.versions || [], version.value, "Não informada");
     showWarnings(options.warnings || []);
   }
 

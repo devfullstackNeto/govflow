@@ -15,7 +15,11 @@ def test_validation_reports_multiple_invalid_references_and_date() -> None:
     result = DemandValidationService().validate(9, 8, 7, 6, "2026-02-30", [], [], [], [])
     assert not result.valid
     assert set(result.errors) == {
-        "project_id", "tracker_id", "priority_id", "assigned_to_id", "due_date"
+        "project_id",
+        "tracker_id",
+        "priority_id",
+        "assigned_to_id",
+        "due_date",
     }
 
 

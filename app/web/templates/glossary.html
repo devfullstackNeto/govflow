@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Glossário Institucional · GovFlow{% endblock %}
+{% block breadcrumb %}Ajuda / Glossário Institucional{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">Referência institucional</p><h1>Glossário GovFlow</h1><p>Conceitos utilizados no processo, no Redmine e na camada de Engenharia.</p></header>
+<label class="card">Pesquisar termo <input type="search" data-glossary-search placeholder="Ex.: gate, requisito, homologação"></label>
+<section class="glossary-grid" data-glossary-list>{% for term, definition in glossary.items() %}<article class="card glossary-entry" id="{{ term|lower|replace(' ', '-') }}" data-term="{{ term|lower }} {{ definition|lower }}"><h2>{{ term }}</h2><p>{{ definition }}</p></article>{% endfor %}</section>
+<section class="empty" data-glossary-empty hidden><h2>Nenhum termo encontrado</h2><p>Tente uma palavra mais curta ou consulte todos os conceitos.</p></section>
+<script>document.querySelector('[data-glossary-search]').addEventListener('input',e=>{const q=e.target.value.toLocaleLowerCase('pt-BR');const rows=[...document.querySelectorAll('[data-term]')];rows.forEach(x=>x.hidden=!x.dataset.term.includes(q));document.querySelector('[data-glossary-empty]').hidden=rows.some(x=>!x.hidden)})</script>
+{% endblock %}

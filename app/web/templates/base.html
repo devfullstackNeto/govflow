@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/animations.css">
   <link rel="stylesheet" href="/static/css/ux.css">
+  <link rel="stylesheet" href="/static/css/guided-experience.css">
   {% block styles %}{% endblock %}
 </head>
 <body>
@@ -17,9 +18,11 @@
     {% include "layout/navbar.html" %}
     <main class="portal-content">
       {% include "layout/breadcrumb.html" %}
+      {% include "components/page_help.html" %}
       {% block content %}{% endblock %}
     </main>
     {% include "layout/footer.html" %}
   </div>
+  <script src="/static/js/guided_experience.js"></script>
 </body>
 </html>

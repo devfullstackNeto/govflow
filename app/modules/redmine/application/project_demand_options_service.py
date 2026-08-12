@@ -6,8 +6,10 @@ from app.modules.redmine.application.models import (
     CustomField,
     IssuePriority,
     ProjectAssignee,
+    ProjectCategory,
     ProjectDemandCompatibility,
     ProjectDemandOptions,
+    ProjectVersion,
     Tracker,
 )
 from app.modules.redmine.application.read_service import RedmineReadService
@@ -33,8 +35,7 @@ class ProjectDemandOptionsService:
         global_users = reader.users()
         trackers = global_trackers
         assignees = [
-            ProjectAssignee(id=user.id, name=user.firstname or user.login)
-            for user in global_users
+            ProjectAssignee(id=user.id, name=user.firstname or user.login) for user in global_users
         ]
         custom_fields = []
         trackers_confirmed = False
@@ -109,6 +110,17 @@ class ProjectDemandOptionsService:
                 "validadas pelo Redmine ao criar a demanda."
             )
 
+        categories = []
+        versions = []
+        try:
+            categories = reader.project_categories(project_id)
+        except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
+            warnings.append("Categorias do projeto não foram disponibilizadas pelo Redmine.")
+        try:
+            versions = reader.project_versions(project_id)
+        except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
+            warnings.append("Versões do projeto não foram disponibilizadas pelo Redmine.")
+
         return ProjectDemandOptions(
             project_id=project_id,
             trackers=[self._as_model(item, Tracker) for item in trackers],
@@ -121,10 +133,19 @@ class ProjectDemandOptionsService:
                 custom_fields_confirmed=custom_fields_confirmed,
             ),
             warnings=warnings,
+            categories=[self._as_model(item, ProjectCategory) for item in categories],
+            versions=[self._as_model(item, ProjectVersion) for item in versions],
         )
 
     @staticmethod
-    def _as_model(item: object, model: type[Tracker] | type[IssuePriority] | type[CustomField]):
+    def _as_model(
+        item: object,
+        model: type[Tracker]
+        | type[IssuePriority]
+        | type[CustomField]
+        | type[ProjectCategory]
+        | type[ProjectVersion],
+    ):
         if isinstance(item, model):
             return item
         if isinstance(item, dict):

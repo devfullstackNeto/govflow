@@ -1,6 +1,12 @@
 """Caso de uso de leitura que produz o resumo do Redmine para o Runtime."""
 
-from app.modules.redmine.application.models import Issue, IssuePage, RedmineOverview
+from app.modules.redmine.application.models import (
+    Issue,
+    IssuePage,
+    ProjectCategory,
+    ProjectVersion,
+    RedmineOverview,
+)
 from app.modules.redmine.providers import RedmineProvider
 
 
@@ -100,3 +106,9 @@ class RedmineReadService:
         """Lista memberships de um projeto sem alterar a configuração."""
 
         return self._provider.project_memberships.list(project_id)
+
+    def project_categories(self, project_id: int):
+        return self._provider.client.get_project_categories(project_id, ProjectCategory)
+
+    def project_versions(self, project_id: int):
+        return self._provider.client.get_project_versions(project_id, ProjectVersion)

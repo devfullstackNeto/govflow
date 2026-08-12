@@ -1,0 +1,2 @@
+.page-help-trigger{position:fixed;top:auto;right:24px;bottom:24px;z-index:12;margin:0;box-shadow:var(--shadow-md)}
+@media(max-width:900px){.page-help-trigger{position:fixed;right:16px;bottom:16px;margin:0}}

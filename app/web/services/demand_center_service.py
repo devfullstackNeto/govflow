@@ -290,8 +290,7 @@ class DemandCenterService:
                 created_at=str(self._value(journal, "created_on") or "Indisponível"),
                 user=self._name(self._value(journal, "user")),
                 changes=[
-                    self._journal_change(detail)
-                    for detail in self._value(journal, "details") or []
+                    self._journal_change(detail) for detail in self._value(journal, "details") or []
                 ],
                 notes=str(self._value(journal, "notes") or "") or None,
             )

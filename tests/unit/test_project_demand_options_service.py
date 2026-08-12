@@ -55,6 +55,12 @@ class Reader:
             ),
         ]
 
+    def project_categories(self, _project_id):
+        return [SimpleNamespace(id=30, name="Evoluções")]
+
+    def project_versions(self, _project_id):
+        return [SimpleNamespace(id=40, name="Sprint SEMA", status="open")]
+
 
 def test_project_options_confirms_trackers_members_and_custom_fields() -> None:
     options = ProjectDemandOptionsService().build(Reader(), 1)
@@ -66,6 +72,8 @@ def test_project_options_confirms_trackers_members_and_custom_fields() -> None:
     assert options.compatibility.trackers_confirmed is True
     assert options.compatibility.assignees_confirmed is True
     assert options.compatibility.custom_fields_confirmed is True
+    assert options.categories[0].name == "Evoluções"
+    assert options.versions[0].name == "Sprint SEMA"
 
 
 def test_project_options_can_differ_between_projects() -> None:

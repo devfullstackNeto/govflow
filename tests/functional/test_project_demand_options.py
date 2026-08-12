@@ -62,7 +62,9 @@ def test_project_options_endpoint_handles_redmine_unavailability(monkeypatch) ->
         def demand_options(self):
             raise httpx.ConnectError("unavailable")
 
-    monkeypatch.setattr(main, "_services", lambda: (UnavailableReader(), object(), "http://redmine"))
+    monkeypatch.setattr(
+        main, "_services", lambda: (UnavailableReader(), object(), "http://redmine")
+    )
 
     response = TestClient(main.app).get("/api/projects/1/demand-options")
 
@@ -100,6 +102,7 @@ def test_post_rejects_tracker_incompatible_with_project(monkeypatch) -> None:
     assert writer.called is False
     assert "Tracker inválido." in response.text
     assert 'value="3"' in response.text
+
 
 def test_post_rejects_assignee_incompatible_with_project(monkeypatch) -> None:
     class Writer:

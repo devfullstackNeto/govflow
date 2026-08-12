@@ -63,7 +63,7 @@ def test_wizard_preserves_values_and_renders_accessible_errors(monkeypatch) -> N
     assert 'value="3" selected' in response.text
     assert 'value="2" selected' in response.text
     assert 'value="4" selected' in response.text
-    assert '<option selected>Alta</option>' in response.text
+    assert "<option selected>Alta</option>" in response.text
     assert 'value="2026-12-01"' in response.text
     assert 'aria-invalid="true"' in response.text
     assert 'aria-describedby="project_id-error"' in response.text

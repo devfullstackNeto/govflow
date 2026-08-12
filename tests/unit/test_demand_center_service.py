@@ -132,7 +132,9 @@ def test_list_returns_sanitized_error_when_redmine_is_unavailable() -> None:
         def demand_options(self):
             raise httpx.ConnectError("unavailable")
 
-    data = DemandCenterService().list(UnavailableReader(), DemandFilters(), "https://redmine.example")
+    data = DemandCenterService().list(
+        UnavailableReader(), DemandFilters(), "https://redmine.example"
+    )
 
     assert data.error == "Não foi possível consultar as demandas no Redmine."
     assert data.issues == []

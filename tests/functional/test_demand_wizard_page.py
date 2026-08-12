@@ -24,7 +24,7 @@ def test_wizard_renders_read_only_catalogues(monkeypatch) -> None:
     response = TestClient(main.app).get("/demands/new")
 
     assert response.status_code == 200
-    assert "1. Origem" in response.text
+    assert "Origem" in response.text
     assert "PDS" in response.text
     assert "Demanda" in response.text
     assert "Normal" in response.text
@@ -53,16 +53,19 @@ def test_wizard_exposes_accessible_navigation_and_review_structure(monkeypatch) 
     response = TestClient(main.app).get("/demands/new")
 
     assert response.status_code == 200
-    assert response.text.count('data-stepper-item') == 4
+    assert response.text.count("data-stepper-item") == 6
     assert 'aria-current="step"' in response.text
     assert 'id="wizard-step-status"' in response.text
-    assert "Etapa 1 de 4" in response.text
+    assert "Etapa 1 de 6" in response.text
     assert 'id="wizard-progress"' in response.text
-    assert 'type="button" data-previous' in response.text
-    assert 'type="button" data-next' in response.text
+    assert "data-previous" in response.text
+    assert "data-next" in response.text
     assert 'type="submit" data-submit' in response.text
     assert 'id="wizard-summary"' in response.text
-    assert response.text.count('data-count-output') == 3
+    assert response.text.count("data-count-output") == 3
+    assert "Valor e impacto" in response.text
+    assert "Contexto técnico" in response.text
+    assert "Evidências" in response.text
 
 
 def test_wizard_script_has_step_bounds_and_friendly_review_labels() -> None:
@@ -80,6 +83,7 @@ def test_wizard_script_has_step_bounds_and_friendly_review_labels() -> None:
     assert 'label: "Prioridade", select: true' in script
     assert "fieldValue(name)" in script
     assert "textContent" in script
+
 
 def test_wizard_supports_dynamic_project_options_without_page_reload() -> None:
     script_path = Path(main.BASE_DIR) / "static" / "js" / "demand_wizard.js"

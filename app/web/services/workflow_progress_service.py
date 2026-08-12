@@ -48,15 +48,16 @@ class WorkflowProgressService:
         steps = [
             WorkflowStep(
                 name,
-                "completed" if current_index is not None and index < current_index
-                else "current" if index == current_index
+                "completed"
+                if current_index is not None and index < current_index
+                else "current"
+                if index == current_index
                 else "future",
             )
             for index, name in enumerate(MAIN_FLOW)
         ]
         names_by_id = {
-            str(self._value(status, "id")): self._value(status, "name")
-            for status in statuses
+            str(self._value(status, "id")): self._value(status, "name") for status in statuses
         }
         return WorkflowProgress(
             current_status=current_status,

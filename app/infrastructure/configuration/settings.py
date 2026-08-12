@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     redmine_tracker_id: int | None = None
     redmine_tracker_name: str = "Demanda"
     engineering_provider: str = "demo"
+    demo_mode: bool = False
+    presentation_mode: bool = False
+    presentation_mode: bool = False
     enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
     enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
     enterprise_architect_timeout: int = 15

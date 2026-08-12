@@ -35,10 +35,18 @@ def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
     response = TestClient(main.app).post(
         "/demands",
         data={
-            "project_id": "1", "requester_area": "TI", "sistema": "Portal",
-            "requester": "Ana", "title": "Demanda", "description": "Descrição válida",
-            "objetivo": "Melhorar", "tracker_id": "3", "priority_id": "2",
-            "assigned_to_id": "4", "urgencia": "Normal", "due_date": "2026-12-01",
+            "project_id": "1",
+            "requester_area": "TI",
+            "sistema": "Portal",
+            "requester": "Ana",
+            "title": "Demanda",
+            "description": "Descrição válida",
+            "objetivo": "Melhorar",
+            "tracker_id": "3",
+            "priority_id": "2",
+            "assigned_to_id": "4",
+            "urgencia": "Normal",
+            "due_date": "2026-12-01",
         },
     )
 

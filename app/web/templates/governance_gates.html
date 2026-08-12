@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Governança / Gates{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Controle consultivo</p><h1>Gates de Governança</h1><p>O gate recomenda; a decisão e a transição permanecem humanas.</p></div></header>
+<nav class="card" aria-label="Filtros de gate"><a href="/governance/gates">Todos</a> · <a href="?state=Liberado">Liberados</a> · <a href="?state=Pendente">Pendentes</a> · <a href="?state=Bloqueado">Bloqueados</a> · <a href="?state=Requer%20decis%C3%A3o%20humana">Decisão humana</a></nav>
+<section class="card"><div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Gate</th><th>Estado</th><th>Pendências</th><th>Responsável</th><th>Ação necessária</th></tr></thead><tbody>{% for snapshot, gate in rows %}<tr><td>{{ snapshot.demand_key }}</td><td>{{ gate.name }}</td><td><span class="badge">{{ gate.state }}</span></td><td>{{ gate.pending|length }}</td><td>{{ gate.owner }}</td><td>{{ gate.required_action }}</td></tr>{% else %}<tr><td colspan="6">Nenhum gate corresponde ao filtro preservado na URL.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -49,7 +49,9 @@ def test_client_reads_one_filtered_page_and_issue_journals() -> None:
 
     client = RedmineClient(
         "https://redmine.example",
-        client=httpx.Client(transport=httpx.MockTransport(handler), base_url="https://redmine.example"),
+        client=httpx.Client(
+            transport=httpx.MockTransport(handler), base_url="https://redmine.example"
+        ),
     )
     issues, total, limit, offset = client.get_issues_page(
         Issue,

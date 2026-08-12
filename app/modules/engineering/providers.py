@@ -13,7 +13,12 @@ class DemoEnterpriseArchitectProvider:
         self.artifacts: dict[int, dict[str, EngineeringArtifactDTO]] = {}
 
     def get_or_create_package(self, issue_id: int, title: str) -> EngineeringPackageDTO:
-        package = EngineeringPackageDTO(f"DEM-{issue_id}", f"DEM-{issue_id} — {title}", issue_id)
+        external_id = (
+            "DEM-SGLA-001"
+            if "SGLA" in title.upper() or "LICENCIAMENTO AMBIENTAL" in title.upper()
+            else f"DEM-{issue_id}"
+        )
+        package = EngineeringPackageDTO(external_id, f"{external_id} — {title}", issue_id)
         return self.packages.setdefault(issue_id, package)
 
     def get_or_create_artifact(

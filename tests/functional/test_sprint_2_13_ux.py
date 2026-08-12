@@ -1,0 +1,70 @@
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.web import main
+
+
+class Reader:
+    def demand_options(self):
+        return (
+            [SimpleNamespace(id=1, name="SEMA")],
+            [SimpleNamespace(id=2, name="Normal", is_default=True)],
+            [],
+        )
+
+    def trackers(self):
+        return [SimpleNamespace(id=3, name="Demanda")]
+
+    def users(self):
+        return [SimpleNamespace(id=4, firstname="Ana", lastname="Souza", login="ana")]
+
+
+def test_wizard_v4_uses_searchable_catalogs_hints_and_quality_panel(monkeypatch) -> None:
+    monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
+
+    response = TestClient(main.app).get("/demands/new")
+
+    assert response.status_code == 200
+    assert response.text.count("data-stepper-item") == 6
+    assert 'list="area-catalog"' in response.text
+    assert 'list="system-catalog"' in response.text
+    assert "Superintendência de Licenciamento" in response.text
+    assert "SGLA" in response.text
+    assert "Evite" in response.text
+    assert 'id="quality-alerts"' in response.text
+    assert "Criar Demanda no Redmine" in response.text
+
+
+def test_project_360_tabs_and_context_are_preserved_in_url() -> None:
+    client = TestClient(main.app)
+    overview = client.get("/projects/sema")
+    engineering = client.get("/projects/sema?tab=engineering")
+    team = client.get("/projects/sema?tab=team")
+
+    assert overview.status_code == 200
+    assert overview.text.count("cockpit-tabs") == 1
+    assert "Próximas ações" in overview.text
+    assert 'href="?tab=engineering"' in overview.text
+    assert "REQ" not in overview.text
+    assert "Provider EA de demonstração" in engineering.text
+    assert "Ana Souza" in team.text
+    assert "Demandante" in team.text
+
+
+def test_generic_project_route_uses_same_cockpit() -> None:
+    response = TestClient(main.app).get("/projects/sema-governanca-desenvolvimento?tab=governance")
+
+    assert response.status_code == 200
+    assert "Gates e pendências" in response.text
+    assert "Inconsistências" in response.text
+
+
+def test_wizard_script_contains_progressive_validation_and_redmine_catalogs() -> None:
+    script = (main.BASE_DIR / "static" / "js" / "demand_wizard.js").read_text(encoding="utf-8")
+
+    assert "qualityAlerts" in script
+    assert "Contexto insuficiente" in script
+    assert "options.categories" in script
+    assert "options.versions" in script
+    assert "Urgência elevada" in script

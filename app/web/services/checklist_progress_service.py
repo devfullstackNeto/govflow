@@ -25,10 +25,7 @@ class ChecklistProgressService:
         available_fields: list[object],
         issue_fields: list[object],
     ) -> list[ChecklistProgress]:
-        values = {
-            self._value(field, "name"): self._value(field, "value")
-            for field in issue_fields
-        }
+        values = {self._value(field, "name"): self._value(field, "value") for field in issue_fields}
         result: list[ChecklistProgress] = []
         for prefix, title in CHECKLISTS:
             names = [

@@ -1,0 +1,126 @@
+apiVersion: govflow/v1
+kind: SemaDemoGoldenPath
+metadata:
+  name: sema-sgla-golden-path
+  demo: true
+spec:
+  project:
+    name: SEMA — Governança e Desenvolvimento de Sistemas
+    identifier: sema-governanca-desenvolvimento
+    description: >-
+      Ambiente fictício e exclusivo de demonstração do ciclo institucional. Iniciativa:
+      Sistema de Gestão de Licenciamento Ambiental — SGLA.
+    modules: [issue_tracking, time_tracking, documents, files, wiki, gantt, calendar, agile]
+  version: {name: Sprint Demonstração SEMA, status: open}
+  users:
+    - {login: demo.ana.souza, firstname: Ana, lastname: Souza, role: Demandante}
+    - {login: demo.bruno.lima, firstname: Bruno, lastname: Lima, role: Triagem e Atendimento}
+    - {login: demo.carla.mendes, firstname: Carla, lastname: Mendes, role: Analista Técnico}
+    - {login: demo.daniel.rocha, firstname: Daniel, lastname: Rocha, role: Gestor e Priorizador}
+    - {login: demo.eduardo.alves, firstname: Eduardo, lastname: Alves, role: Executor e Fábrica}
+    - {login: demo.fernanda.costa, firstname: Fernanda, lastname: Costa, role: Validador Técnico}
+    - {login: demo.gabriela.santos, firstname: Gabriela, lastname: Santos, role: Homologador}
+    - {login: demo.henrique.oliveira, firstname: Henrique, lastname: Oliveira, role: Fiscal}
+    - {login: demo.isabella.martins, firstname: Isabella, lastname: Martins, role: Gestor do Projeto}
+  demands:
+    - key: DEM-SGLA-001
+      subject: DEM — Painel Gerencial de Licenciamento Ambiental
+      status: Encerrada
+      priority: Alta
+      assignee: demo.isabella.martins
+      description: >-
+        [DADO FICTÍCIO — DEMONSTRAÇÃO] Área solicitante: Superintendência de Licenciamento.
+        Solicitante: Ana Souza. Sistema: SGLA. Objetivo: Disponibilizar uma visão consolidada
+        dos processos de licenciamento ambiental em andamento. Justificativa: o acompanhamento
+        gerencial exige consolidação manual de diferentes registros. Benefício esperado:
+        aumentar a visibilidade operacional e reduzir esforço manual. Criticidade: Alta.
+    - {key: DEM-SGLA-002, subject: Integração com módulo de fiscalização, status: Em Análise, priority: Alta, assignee: demo.carla.mendes}
+    - {key: DEM-SGLA-003, subject: Exportação de relatórios em PDF, status: Planejada, priority: Normal, assignee: demo.isabella.martins}
+    - {key: DEM-SGLA-004, subject: Correção da consulta de processos vencidos, status: Em Execução, priority: Alta, assignee: demo.eduardo.alves}
+    - {key: DEM-SGLA-005, subject: Melhoria de acessibilidade do Portal, status: Em Validação Técnica, priority: Normal, assignee: demo.fernanda.costa}
+  tasks:
+    - {key: TASK-SGLA-001, subject: Modelar consulta de processos, assignee: demo.carla.mendes, status: Encerrada}
+    - {key: TASK-SGLA-002, subject: Implementar endpoint de indicadores, assignee: demo.eduardo.alves, status: Encerrada}
+    - {key: TASK-SGLA-003, subject: Implementar painel web, assignee: demo.eduardo.alves, status: Encerrada}
+    - {key: TASK-SGLA-004, subject: Criar testes automatizados, assignee: demo.fernanda.costa, status: Encerrada}
+    - {key: TASK-SGLA-005, subject: Executar validação técnica, assignee: demo.fernanda.costa, status: Encerrada}
+    - {key: TASK-SGLA-006, subject: Realizar homologação funcional, assignee: demo.gabriela.santos, status: Encerrada}
+    - {key: TASK-SGLA-007, subject: Corrigir persistência do filtro por unidade, assignee: demo.eduardo.alves, status: Encerrada}
+    - {key: TASK-SGLA-008, subject: Executar testes de desempenho, assignee: demo.fernanda.costa, status: Encerrada}
+  backlog:
+    - Construir API de indicadores
+    - Criar consulta consolidada
+    - Criar card de processos em análise
+    - Criar gráfico por situação
+    - Criar filtro por período
+    - Criar filtro por unidade
+    - Implementar testes
+    - Documentar funcionalidade
+  engineering:
+    package: DEM-SGLA-001
+    artifacts:
+      - {kind: Requirement, id: REQ-SGLA-001, text: Visualizar quantidade de processos por situação., task: TASK-SGLA-002}
+      - {kind: Requirement, id: REQ-SGLA-002, text: Filtrar processos por período., task: TASK-SGLA-003}
+      - {kind: Requirement, id: REQ-SGLA-003, text: Filtrar processos por unidade responsável., task: TASK-SGLA-003}
+      - {kind: UseCase, id: UC-SGLA-001, text: Consultar Painel Gerencial.}
+      - {kind: BusinessRule, id: BR-SGLA-001, text: Somente processos acessíveis ao perfil devem ser considerados.}
+      - {kind: BusinessRule, id: BR-SGLA-002, text: Processos cancelados devem ser apresentados separadamente.}
+      - {kind: NonFunctionalRequirement, id: NFR-SGLA-001, text: Carregamento inferior a 3 segundos no cenário de referência., task: TASK-SGLA-008}
+      - {kind: NonFunctionalRequirement, id: NFR-SGLA-002, text: Interface compatível com os requisitos básicos de acessibilidade.}
+  validation:
+    responsible: Fernanda Costa
+    date: 2026-08-12
+    observation: Evidência de demonstração; validação concluída após correção do filtro.
+  homologation:
+    responsible: Gabriela Santos
+    date: 2026-08-12
+    observation: Evidência de demonstração; aceite funcional fictício registrado.
+  governance:
+    profiles:
+      DEM-SGLA-001:
+        assignee: true
+        open_tasks: 0
+        completed_tasks: 8
+        evidences: 5
+        technical_checklist_complete: true
+        homologation_checklist_complete: true
+        homologation_complete: true
+        deployment_registered: true
+        requirement_without_task: false
+        correction_task: true
+        observed_times: {Triagem: 2h, Análise: 6h, Execução: 3d, Validação: 1d, Homologação: 4h}
+      DEM-SGLA-002:
+        assignee: true
+        open_tasks: 0
+        completed_tasks: 0
+        evidences: 0
+        technical_checklist_complete: false
+        homologation_checklist_complete: false
+        deployment_registered: false
+        requirement_without_task: true
+      DEM-SGLA-003:
+        assignee: false
+        open_tasks: 1
+        completed_tasks: 0
+        evidences: 0
+        technical_checklist_complete: false
+        homologation_checklist_complete: false
+        deployment_registered: false
+      DEM-SGLA-004:
+        assignee: true
+        open_tasks: 1
+        completed_tasks: 1
+        evidences: 1
+        technical_checklist_complete: false
+        homologation_checklist_complete: false
+        deployment_registered: false
+        correction_task: true
+      DEM-SGLA-005:
+        assignee: true
+        open_tasks: 0
+        completed_tasks: 2
+        evidences: 2
+        technical_checklist_complete: false
+        homologation_checklist_complete: false
+        deployment_registered: false
+        requirement_without_task: true

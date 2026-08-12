@@ -11,13 +11,21 @@
     <a href="/demands"{% if request.url.path == '/demands' or (request.url.path.startswith('/demands/') and request.url.path != '/demands/new') %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Central de Demandas</span></a>
     <a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>Nova Demanda</span></a>
     <p class="nav-group">Engenharia</p>
-    <span class="sidebar-disabled">{{ icon('folder') }}<span>Projetos</span><small class="nav-tag">Em evolução</small></span>
+    <a href="/projects/sema"{% if request.url.path == '/projects/sema' %} aria-current="page"{% endif %}>{{ icon('folder') }}<span>Projeto SEMA</span></a>
     <a href="/engineering"{% if request.url.path == '/engineering' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Engenharia</span><small class="nav-tag">POC</small></a>
     <p class="nav-group">Governança</p>
+    <a href="/governance"{% if request.url.path == '/governance' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Painel de Governança</span></a>
+    <a href="/governance/gates"{% if request.url.path == '/governance/gates' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Gates</span></a>
+    <a href="/governance/inconsistencies"{% if request.url.path == '/governance/inconsistencies' %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Inconsistências</span></a>
     <a href="/demo/workflow"{% if request.url.path == '/demo/workflow' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Fluxo de demonstração</span></a>
+    <a href="/demo/sema"{% if request.url.path == '/demo/sema' %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Roteiro SEMA</span><small class="nav-tag">Demo</small></a>
+    <a href="/demo/sema/full-cycle"{% if request.url.path == '/demo/sema/full-cycle' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Ciclo Completo 360º</span></a>
+    {% if not presentation_mode %}
     <a href="/admin/infrastructure"{% if request.url.path == '/admin/infrastructure' %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Administração</span></a>
     <p class="nav-group">Experimental</p>
     <a href="/ai"{% if request.url.path.startswith('/ai') %} aria-current="page"{% endif %}>{{ icon('spark') }}<span>Sugestões Inteligentes</span><small class="nav-tag">Local</small></a>
+    {% endif %}
+    <p class="nav-group">Ajuda</p><a href="/glossary"{% if request.url.path == '/glossary' %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Glossário Institucional</span></a>
   </nav>
   <div class="sidebar-meta"><span class="sidebar-version">GovFlow v0.3.0-alpha</span><span class="sidebar-badge">Python</span><span class="sidebar-badge">Docker</span><span class="sidebar-badge">Redmine</span></div>
 </aside>

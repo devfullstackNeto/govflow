@@ -37,8 +37,7 @@ class AiService:
             "summary": provider.generate_summary,
         }
         responses = {
-            name: method(self._builder.build(name, summary))
-            for name, method in methods.items()
+            name: method(self._builder.build(name, summary)) for name, method in methods.items()
         }
         return AiGenerationResult(
             suggestions=[

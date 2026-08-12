@@ -53,6 +53,14 @@ class RedmineClient:
             model,
         )
 
+    def get_project_categories(self, project_id: int, model: type[Model]) -> list[Model]:
+        return self._get_collection(
+            f"/projects/{project_id}/issue_categories.json", "issue_categories", model
+        )
+
+    def get_project_versions(self, project_id: int, model: type[Model]) -> list[Model]:
+        return self._get_collection(f"/projects/{project_id}/versions.json", "versions", model)
+
     def get_trackers(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/trackers.json", "trackers", model)
 

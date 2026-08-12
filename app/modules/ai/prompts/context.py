@@ -17,9 +17,15 @@ class PromptContext:
         origin = self.summary.origin
         classification = self.summary.classification
         return {
-            "titulo": need.titulo, "descricao": need.descricao, "objetivo": need.objetivo,
-            "beneficio": need.beneficio_esperado or "Não informado", "area": origin.area,
-            "sistema": origin.sistema, "solicitante": origin.solicitante,
-            "urgencia": classification.urgencia, "idioma": self.language, "tom": self.tone,
+            "titulo": need.titulo,
+            "descricao": need.descricao,
+            "objetivo": need.objetivo,
+            "beneficio": need.beneficio_esperado or "Não informado",
+            "area": origin.area,
+            "sistema": origin.sistema,
+            "solicitante": origin.solicitante,
+            "urgencia": classification.urgencia,
+            "idioma": self.language,
+            "tom": self.tone,
             "perfil": self.profile,
         }

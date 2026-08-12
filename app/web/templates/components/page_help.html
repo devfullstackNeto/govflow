@@ -1,0 +1,14 @@
+{% if page_guide %}
+<button class="page-help-trigger button button-secondary" type="button" data-help-open aria-haspopup="dialog" aria-controls="page-help-drawer">Ajuda desta página</button>
+<div class="help-backdrop" data-help-close hidden></div>
+<aside class="help-drawer" id="page-help-drawer" role="dialog" aria-modal="true" aria-labelledby="page-help-title" hidden>
+  <header><div><p class="eyebrow">Tutorial contextual</p><h2 id="page-help-title">{{ page_guide.title }}</h2></div><button type="button" class="icon-button" data-help-close aria-label="Fechar ajuda">×</button></header>
+  <section><h3>Para que serve</h3><p>{{ page_guide.purpose }}</p></section>
+  <section><h3>Como utilizar</h3><ol>{% for item in page_guide.steps %}<li>{{ item }}</li>{% endfor %}</ol></section>
+  <section><h3>O que observar</h3><ul>{% for item in page_guide.observe %}<li>{{ item }}</li>{% endfor %}</ul></section>
+  <section><h3>Boas práticas</h3><ul>{% for item in page_guide.practices %}<li>{{ item }}</li>{% endfor %}</ul></section>
+  <section><h3>Erros comuns</h3><ul>{% for item in page_guide.mistakes %}<li>{{ item }}</li>{% endfor %}</ul></section>
+  <section><h3>Termos importantes</h3><p>{% for term in page_guide.terms %}<a class="term-chip" href="/glossary#{{ term|lower|replace(' ', '-') }}">{{ term }}</a>{% endfor %}</p></section>
+  <footer><a class="button button-secondary" href="/glossary">Abrir glossário completo</a></footer>
+</aside>
+{% endif %}

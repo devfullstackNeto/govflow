@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Governança / Rastreabilidade / {{ snapshot.demand_key }}{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Matriz consolidada</p><h1>Rastreabilidade — {{ snapshot.demand_key }}</h1><p>{{ snapshot.subject }}</p></div><a class="button button-secondary" href="/reports/demands/{{ snapshot.demand_key }}/print">Relatório para impressão</a></header>
+<section class="metric-grid"><article class="metric-card"><p>Cobertura de rastreabilidade</p><strong>{{ snapshot.coverage.percentage }}%</strong><small>{{ snapshot.coverage.linked }} de {{ snapshot.coverage.total }} requisitos/RNFs possuem tarefa real declarada.</small></article><article class="metric-card"><p>Artefatos</p><strong>{{ snapshot.engineering_artifacts }}</strong></article><article class="metric-card"><p>Tarefas concluídas</p><strong>{{ snapshot.completed_tasks }}</strong></article><article class="metric-card"><p>Evidências</p><strong>{{ snapshot.evidences }}</strong></article></section>
+<section class="card"><h2>Matriz</h2><div class="table-scroll"><table><thead><tr><th>Origem</th><th>Relação</th><th>Destino</th><th>Estado</th></tr></thead><tbody>{% for row in snapshot.traceability %}<tr><td>{{ row.origin }}</td><td>{{ row.relation }}</td><td>{{ row.destination }}</td><td><span class="badge">{{ row.state }}</span></td></tr>{% else %}<tr><td colspan="4">Nenhuma relação declarada.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

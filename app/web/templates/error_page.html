@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block title %}{{ error_title }} · GovFlow{% endblock %}
+{% block breadcrumb %}Não foi possível concluir{% endblock %}
+{% block content %}<section class="card error-page" role="alert"><div class="error-code">{{ status_code }}</div><h1>{{ error_title }}</h1><p>{{ error_message }}</p><p>{{ error_action }}</p><div><a class="button" href="{{ action_url }}">{{ action_label }}</a> <a class="button button-secondary" href="/">Ir ao Dashboard</a></div></section>{% endblock %}

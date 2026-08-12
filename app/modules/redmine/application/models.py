@@ -91,6 +91,17 @@ class ProjectAssignee(BaseModel):
     name: str
 
 
+class ProjectCategory(RedmineModel):
+    id: int
+    name: str
+
+
+class ProjectVersion(RedmineModel):
+    id: int
+    name: str
+    status: str | None = None
+
+
 class ProjectDemandCompatibility(BaseModel):
     trackers_confirmed: bool
     assignees_confirmed: bool
@@ -106,6 +117,8 @@ class ProjectDemandOptions(BaseModel):
     custom_fields: list[CustomField]
     compatibility: ProjectDemandCompatibility
     warnings: list[str]
+    categories: list[ProjectCategory] = []
+    versions: list[ProjectVersion] = []
 
 
 class IssuePriority(RedmineModel):

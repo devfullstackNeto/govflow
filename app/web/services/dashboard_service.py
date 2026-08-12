@@ -53,9 +53,12 @@ class DashboardService:
                 charts["project"][str(issue.project.get("name", "Sem dados"))] += 1
                 charts["priority"][str((issue.priority or {}).get("name", "Sem dados"))] += 1
             cards = {
-                "Projetos": str(overview.projects), "Demandas": str(len(issues)),
-                "Usuários": str(overview.users), "Trackers": str(overview.trackers),
-                "Status": str(overview.statuses), "Redmine": "OK",
+                "Projetos": str(overview.projects),
+                "Demandas": str(len(issues)),
+                "Usuários": str(overview.users),
+                "Trackers": str(overview.trackers),
+                "Status": str(overview.statuses),
+                "Redmine": "OK",
             }
             cards["Abertas"] = str(
                 sum(int(issue.status.get("id", 0)) not in closed for issue in issues)
@@ -64,13 +67,25 @@ class DashboardService:
                 sum(int(issue.status.get("id", 0)) in closed for issue in issues)
             )
             return DashboardData(
-                cards, issues[:10], reader.demand_options()[0][:10], charts,
-                health, None, self._time(), redmine_url,
+                cards,
+                issues[:10],
+                reader.demand_options()[0][:10],
+                charts,
+                health,
+                None,
+                self._time(),
+                redmine_url,
             )
         except Exception as error:
             return DashboardData(
-                unavailable, [], [], empty, health,
-                "Dados indisponíveis: " + str(error), self._time(), redmine_url,
+                unavailable,
+                [],
+                [],
+                empty,
+                health,
+                "Dados indisponíveis: " + str(error),
+                self._time(),
+                redmine_url,
             )
 
     @staticmethod

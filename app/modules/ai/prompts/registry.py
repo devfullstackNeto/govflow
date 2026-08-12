@@ -20,7 +20,13 @@ class PromptRegistry:
     def default(cls) -> "PromptRegistry":
         registry = cls()
         identifiers = (
-            "user_story", "requirements", "acceptance", "tasks", "tests", "risks", "summary"
+            "user_story",
+            "requirements",
+            "acceptance",
+            "tasks",
+            "tests",
+            "risks",
+            "summary",
         )
         for identifier in identifiers:
             registry.register(
@@ -35,7 +41,13 @@ class PromptRegistry:
                         "Objetivo: {{objetivo}}\nBenefício: {{beneficio}}"
                     ),
                     variables=(
-                        "titulo", "descricao", "objetivo", "beneficio", "perfil", "idioma", "tom"
+                        "titulo",
+                        "descricao",
+                        "objetivo",
+                        "beneficio",
+                        "perfil",
+                        "idioma",
+                        "tom",
                     ),
                 )
             )

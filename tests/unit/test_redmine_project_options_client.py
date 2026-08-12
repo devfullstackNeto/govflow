@@ -28,7 +28,9 @@ def test_client_reads_project_details_and_memberships() -> None:
 
     client = RedmineClient(
         "https://redmine.example",
-        client=httpx.Client(transport=httpx.MockTransport(handler), base_url="https://redmine.example"),
+        client=httpx.Client(
+            transport=httpx.MockTransport(handler), base_url="https://redmine.example"
+        ),
     )
 
     details = client.get_project_details(1, ProjectDetails)

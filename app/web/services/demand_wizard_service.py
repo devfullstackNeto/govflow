@@ -16,9 +16,7 @@ class DemandWizardService:
     ) -> DemandSummary:
         benefit = need.beneficio_esperado or "Não informado"
         due_date = (
-            classification.due_date.isoformat()
-            if classification.due_date
-            else "Não informada"
+            classification.due_date.isoformat() if classification.due_date else "Não informada"
         )
         custom_field_names = custom_field_names or set()
         values = {

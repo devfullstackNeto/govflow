@@ -22,9 +22,7 @@ app.add_typer(ai_app, name="ai")
 @app.callback()
 def configure_runtime(
     context: typer.Context,
-    config: Path | None = typer.Option(
-        None, "--config", help="Arquivo YAML de configuração."
-    ),
+    config: Path | None = typer.Option(None, "--config", help="Arquivo YAML de configuração."),
     log_level: str | None = typer.Option(
         None, "--log-level", help="Nível de log para esta execução."
     ),
@@ -78,6 +76,7 @@ def web() -> None:
 def admin_doctor(container: str | None = typer.Option(None, "--container")) -> None:
     """Exibe o diagnóstico read-only do container Redmine."""
     from app.modules.redmine.admin import AdminDoctor
+
     status = AdminDoctor().run(container)
     Console().print_json(data=status.__dict__)
 
@@ -86,6 +85,7 @@ def admin_doctor(container: str | None = typer.Option(None, "--container")) -> N
 def validate_container(container: str | None = typer.Option(None, "--container")) -> None:
     """Retorna OK somente quando Docker e um container Redmine ativo existem."""
     from app.modules.redmine.admin import AdminDoctor
+
     status = AdminDoctor().run(container)
     if status.docker and status.container and status.running:
         Console().print("OK")

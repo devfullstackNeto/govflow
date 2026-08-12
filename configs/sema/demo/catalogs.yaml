@@ -1,0 +1,17 @@
+apiVersion: govflow/v1
+kind: GovFlowCatalogs
+metadata: {name: sema-institutional-catalogs}
+spec:
+  areas:
+    - {id: licenciamento, name: Superintendência de Licenciamento}
+    - {id: fiscalizacao, name: Superintendência de Fiscalização}
+    - {id: tecnologia, name: Coordenadoria de Tecnologia da Informação}
+    - {id: planejamento, name: Coordenadoria de Planejamento}
+  systems:
+    - {id: sgla, name: SGLA, area: licenciamento}
+    - {id: portal, name: Portal de Serviços, area: tecnologia}
+    - {id: fiscalizacao, name: Sistema de Fiscalização, area: fiscalizacao}
+    - {id: govflow, name: GovFlow, area: tecnologia}
+  demand_types: [Evolução, Correção, Sustentação, Projeto]
+  benefits: [Redução de esforço manual, Transparência, Conformidade, Qualidade do serviço, Eficiência operacional]
+  risks: [Baixo, Médio, Alto, Crítico]

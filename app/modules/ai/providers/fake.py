@@ -37,8 +37,7 @@ class FakeProvider(AiProvider):
     def generate_acceptance_criteria(self, request: AiRequest) -> AiResponse:
         _, need, _, _ = self._data(request)
         return self._response(
-            f"- A necessidade '{need}' é registrada.\n"
-            "- Campos obrigatórios são validados."
+            f"- A necessidade '{need}' é registrada.\n- Campos obrigatórios são validados."
         )
 
     def generate_test_cases(self, request: AiRequest) -> AiResponse:
@@ -53,9 +52,7 @@ class FakeProvider(AiProvider):
         )
 
     def generate_risks(self, request: AiRequest) -> AiResponse:
-        return self._response(
-            "- Indisponibilidade de integração.\n- Dados incompletos da demanda."
-        )
+        return self._response("- Indisponibilidade de integração.\n- Dados incompletos da demanda.")
 
     def summarize(self, request: AiRequest) -> AiResponse:
         _, need, benefit, system = self._data(request)

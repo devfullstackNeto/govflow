@@ -2,5 +2,8 @@
 app_name: GovFlow
 log_level: INFO
 redmine_url: null
+demo_mode: false
+presentation_mode: false
+presentation_mode: false
 redmine_api_key: null
 redmine_tracker_id: null

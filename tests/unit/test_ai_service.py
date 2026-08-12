@@ -26,6 +26,12 @@ def test_ai_service_generates_typed_suggestions() -> None:
     result = AiService(FakeProvider()).generate(_summary())
     assert len(result.suggestions) == 7
     assert {item.kind for item in result.suggestions} == {
-        "user_story", "requirements", "acceptance", "tests", "tasks", "risks", "summary"
+        "user_story",
+        "requirements",
+        "acceptance",
+        "tests",
+        "tasks",
+        "risks",
+        "summary",
     }
     assert result.summary is not None
