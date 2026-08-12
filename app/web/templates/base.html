@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/static/css/animations.css">
   <link rel="stylesheet" href="/static/css/ux.css">
   <link rel="stylesheet" href="/static/css/guided-experience.css">
+  <link rel="stylesheet" href="/static/css/product-experience.css">
   {% block styles %}{% endblock %}
 </head>
 <body>
@@ -23,6 +24,9 @@
     </main>
     {% include "layout/footer.html" %}
   </div>
+  {% include "components/command_palette.html" %}
+  {% include "components/onboarding.html" %}
   <script src="/static/js/guided_experience.js"></script>
+  <script src="/static/js/product_experience.js"></script>
 </body>
 </html>

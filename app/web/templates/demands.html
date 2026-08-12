@@ -42,7 +42,7 @@
       <select name="status"><option value="">Todas</option><option value="open"{% if center.filters.status == 'open' %} selected{% endif %}>Abertas</option><option value="closed"{% if center.filters.status == 'closed' %} selected{% endif %}>Encerradas</option></select>
     </label>
   </div>
-  <div class="filter-actions"><button type="submit">Aplicar filtros</button><a class="button button-secondary" href="/demands">Limpar filtros</a></div>
+  <div class="filter-actions"><button type="submit">Aplicar filtros</button><button type="button" class="button-secondary" data-save-filter>Salvar filtro</button><button type="button" class="button-secondary" data-load-filter>Usar filtro salvo</button><a class="button button-secondary" href="/demands">Limpar filtros</a><span role="status" data-filter-status></span></div>
 </form>
 
 <p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>

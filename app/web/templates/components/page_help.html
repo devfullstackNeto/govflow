@@ -8,6 +8,7 @@
   <section><h3>O que observar</h3><ul>{% for item in page_guide.observe %}<li>{{ item }}</li>{% endfor %}</ul></section>
   <section><h3>Boas práticas</h3><ul>{% for item in page_guide.practices %}<li>{{ item }}</li>{% endfor %}</ul></section>
   <section><h3>Erros comuns</h3><ul>{% for item in page_guide.mistakes %}<li>{{ item }}</li>{% endfor %}</ul></section>
+  <section><h3>Ações disponíveis</h3><ul>{% for item in page_guide.steps %}<li>{{ item }}</li>{% endfor %}</ul></section>
   <section><h3>Termos importantes</h3><p>{% for term in page_guide.terms %}<a class="term-chip" href="/glossary#{{ term|lower|replace(' ', '-') }}">{{ term }}</a>{% endfor %}</p></section>
   <footer><a class="button button-secondary" href="/glossary">Abrir glossário completo</a></footer>
 </aside>

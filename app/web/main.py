@@ -1,5 +1,6 @@
 """MVP FastAPI que consome casos de uso, sem acoplar templates ao cliente HTTP."""
 
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -44,6 +45,7 @@ from app.web.services.demand_validation_service import DemandValidationService
 from app.web.services.demand_wizard_service import DemandWizardService
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
+from app.web.services.product_experience_service import ProductExperienceService
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -146,7 +148,7 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         else "admin"
         if path.startswith("/admin") or path == "/environment"
         else "dashboard"
-        if path == "/"
+        if path in {"/", "/my-work", "/activities", "/search"}
         else None
     )
     guide_service = GuidedExperienceService()
@@ -186,6 +188,57 @@ def institutional_glossary(request: Request):
         request=request,
         name="glossary.html",
         context=_context(request),
+    )
+
+
+@app.get("/api/search")
+def global_search_api(q: str = ""):
+    service = ProductExperienceService()
+    rows = service.search(q, _demo_spec(), _governance().snapshots())
+    return {"query": q, "results": [asdict(row) for row in rows]}
+
+
+@app.get("/search")
+def global_search(request: Request, q: str = ""):
+    rows = ProductExperienceService().search(q, _demo_spec(), _governance().snapshots())
+    return templates.TemplateResponse(
+        request=request,
+        name="global_search.html",
+        context=_context(request, query=q, results=rows),
+    )
+
+
+@app.get("/my-work")
+def my_work(request: Request, owner: str | None = None, role: str = "Validador"):
+    role_owners = {
+        "Demandante": "Ana Souza",
+        "Gestor": "Isabella Martins",
+        "Executor": "Eduardo Alves",
+        "Validador": "Fernanda Costa",
+        "Homologador": "Gabriela Santos",
+        "Administrador": "Isabella Martins",
+    }
+    owner = owner or role_owners.get(role, "Fernanda Costa")
+    data = ProductExperienceService().my_work(_governance().snapshots(), owner)
+    return templates.TemplateResponse(
+        request=request,
+        name="my_work.html",
+        context=_context(request, work=data, selected_role=role),
+    )
+
+
+@app.get("/activities")
+def activity_center(request: Request):
+    service = ProductExperienceService()
+    snapshots = _governance().snapshots()
+    return templates.TemplateResponse(
+        request=request,
+        name="activities.html",
+        context=_context(
+            request,
+            activities=service.activities(snapshots),
+            notifications=service.notifications(snapshots),
+        ),
     )
 
 

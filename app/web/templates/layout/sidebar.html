@@ -7,6 +7,8 @@
   <nav class="sidebar-nav">
     <p class="nav-group">Visão Geral</p>
     <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Dashboard</span></a>
+    <a href="/my-work"{% if request.url.path == '/my-work' %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Meu Trabalho</span></a>
+    <a href="/activities"{% if request.url.path == '/activities' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Atividades</span></a>
     <p class="nav-group">Demandas</p>
     <a href="/demands"{% if request.url.path == '/demands' or (request.url.path.startswith('/demands/') and request.url.path != '/demands/new') %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Central de Demandas</span></a>
     <a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>Nova Demanda</span></a>
