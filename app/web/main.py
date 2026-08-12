@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 import httpx
@@ -162,6 +163,7 @@ def _context(request: Request, **values: object) -> dict[str, object]:
     }
 
 
+@lru_cache(maxsize=1)
 def _demo_spec() -> dict[str, object]:
     from app.infrastructure.parsers import parse_yaml_file
 
@@ -306,13 +308,14 @@ def new_demand(request: Request):
             ),
         )
     trackers = reader.trackers()
+    projects, priorities, _ = reader.demand_options()
     return templates.TemplateResponse(
         request=request,
         name="demand_form.html",
         context=_context(
             request,
-            projects=reader.demand_options()[0],
-            priorities=reader.demand_options()[1],
+            projects=projects,
+            priorities=priorities,
             trackers=trackers,
             users=reader.users(),
             catalogs=InstitutionalCatalogService().load(),
