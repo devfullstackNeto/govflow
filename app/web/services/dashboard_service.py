@@ -18,6 +18,15 @@ class DashboardData:
     error: str | None
     updated_at: str
     redmine_url: str | None
+    workflow: tuple["WorkflowStageData", ...]
+
+
+@dataclass(frozen=True)
+class WorkflowStageData:
+    name: str
+    label: str
+    count: int
+    status_id: int | None
 
 
 class DashboardService:
@@ -41,7 +50,15 @@ class DashboardService:
         unavailable = {key: "Indisponível" for key in labels}
         if reader is None:
             return DashboardData(
-                unavailable, [], [], empty, health, "Redmine não configurado.", self._time(), None
+                unavailable,
+                [],
+                [],
+                empty,
+                health,
+                "Redmine não configurado.",
+                self._time(),
+                None,
+                (),
             )
         try:
             overview, issues = reader.overview(), reader.issues()
@@ -66,6 +83,26 @@ class DashboardService:
             cards["Encerradas"] = str(
                 sum(int(issue.status.get("id", 0)) in closed for issue in issues)
             )
+            status_ids = {
+                item.name: item.id for item in statuses if getattr(item, "name", None)
+            }
+            workflow = tuple(
+                WorkflowStageData(name, label, charts["status"].get(name, 0), status_ids.get(name))
+                for name, label in (
+                    ("Nova", "Registro"),
+                    ("Em Triagem", "Triagem"),
+                    ("Em Análise", "Análise"),
+                    ("Priorizada", "Priorização"),
+                    ("Planejada", "Planejamento"),
+                    ("Em Execução", "Execução"),
+                    ("Em Validação Técnica", "Validação"),
+                    ("Em Homologação", "Homologação"),
+                    ("Pronta para Implantação", "Implantação"),
+                    ("Implantada", "Produção"),
+                    ("Em Recebimento", "Recebimento"),
+                    ("Encerrada", "Encerramento"),
+                )
+            )
             return DashboardData(
                 cards,
                 issues[:10],
@@ -75,6 +112,7 @@ class DashboardService:
                 None,
                 self._time(),
                 redmine_url,
+                workflow,
             )
         except Exception as error:
             return DashboardData(
@@ -86,6 +124,7 @@ class DashboardService:
                 "Dados indisponíveis: " + str(error),
                 self._time(),
                 redmine_url,
+                (),
             )
 
     @staticmethod

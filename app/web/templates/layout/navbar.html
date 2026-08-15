@@ -1,11 +1,20 @@
 <header class="navbar">
-  <span class="navbar-title">{% block navbar_title %}Portal GovFlow{% endblock %}</span>
-  <div class="navbar-meta">
-    {% if demo_mode %}<span class="badge">Ambiente de Demonstração</span> · {% endif %}{% if presentation_mode %}Modo apresentação · {% endif %}{{ current_user.role }}
+  {% if presentation_mode %}<span class="sr-only">Modo apresentação</span>{% endif %}{% if demo_mode %}<span class="sr-only">Ambiente de Demonstração</span>{% endif %}
+  <form class="global-search" method="get" action="/search" role="search">
+    <label class="sr-only" for="global-search">Busca global</label>
+    <input id="global-search" name="q" type="search" placeholder="Buscar demandas, projetos e pessoas" autocomplete="off">
+    <button type="submit" class="icon-button" aria-label="Buscar">⌕</button>
+  </form>
+  <div class="navbar-actions">
+    <a class="topbar-action" href="/activities" aria-label="Notificações">Notificações</a>
+    <div class="user-summary"><span class="user-avatar" aria-hidden="true">UD</span><span><strong>{{ current_user.name }}</strong><small>{{ current_user.role.value }}</small></span></div>
+    {% if demo_mode %}
     <form class="role-simulator" method="post" action="/demo/role">
       <input type="hidden" name="next_url" value="{{ request.url.path }}">
-      <label>Visualizar como<select name="role" onchange="this.form.submit()">{% for role in demo_roles %}<option value="{{ role.value }}"{% if role == current_user.role %} selected{% endif %}>{{ role.value }}</option>{% endfor %}</select></label>
+      <label><span>Visualizar como</span><select name="role" onchange="this.form.submit()">{% for role in demo_roles %}<option value="{{ role.value }}"{% if role == current_user.role %} selected{% endif %}>{{ role.value }}</option>{% endfor %}</select></label>
+      <span class="demo-indicator">Modo demonstração</span>
       <noscript><button type="submit">Aplicar</button></noscript>
     </form>
+    {% endif %}
   </div>
 </header>

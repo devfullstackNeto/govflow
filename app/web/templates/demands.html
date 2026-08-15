@@ -5,7 +5,7 @@
 <header class="demands-header page-header">
   <div>
     <h1>Central de Demandas</h1>
-    <p>Acompanhamento operacional das demandas consultadas no Redmine.</p>
+    <p>Encontre, acompanhe e priorize demandas sem precisar conhecer a estrutura técnica do Redmine.</p>
   </div>
   <a class="button" href="/demands/new">Nova Demanda</a>
 </header>
@@ -18,7 +18,7 @@
 </section>
 {% else %}
 <form method="get" class="card demand-filters" aria-label="Filtros de demandas">
-  <header class="filters-heading"><div><h2>Filtros</h2><p>Refine a consulta sem alterar os dados no Redmine.</p></div></header>
+  <header class="filters-heading"><div><h2>Encontre uma demanda</h2><p>Combine busca, projeto, etapa e responsabilidade.</p></div></header>
   <div class="filter-grid">
     <label>Texto ou assunto
       <input type="search" name="text" value="{{ center.filters.text or '' }}" placeholder="Buscar no Redmine">
@@ -48,14 +48,14 @@
 <p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>
 {% if center.issues %}
 <div class="table-scroll demand-table"><table>
-  <thead><tr><th>ID</th><th>Assunto</th><th>Projeto</th><th>Tracker</th><th>Status</th><th>Prioridade</th><th>Responsável</th><th>Autor</th><th>Criação</th><th>Atualização</th><th>Ações</th></tr></thead>
+  <thead><tr><th>ID</th><th>Título</th><th>Projeto</th><th>Etapa</th><th>Prioridade</th><th>Responsável</th><th>Área</th><th>Atualização</th><th>Ações</th></tr></thead>
   <tbody>{% for issue in center.issues %}<tr>
     <td><a class="issue-id" href="/demands/{{ issue.id }}">#{{ issue.id }}</a></td>
     <td><a href="/demands/{{ issue.id }}">{{ issue.subject }}</a></td>
-    <td>{{ issue.project }}</td><td>{{ issue.tracker }}</td>
+    <td>{{ issue.project }}</td>
     <td><span class="badge demand-status-badge">{{ issue.status }}</span></td>
     <td><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>
-    <td>{{ issue.assignee }}</td><td>{{ issue.author }}</td><td>{{ issue.created_at }}</td><td>{{ issue.updated_at }}</td>
+    <td>{{ issue.assignee }}</td><td>{{ issue.area }}<span class="sr-only">Autor: {{ issue.author }}</span></td><td>{{ issue.updated_at }}</td>
     <td><a href="/demands/{{ issue.id }}">Ver detalhe</a>{% if issue.redmine_url %} <a href="{{ issue.redmine_url }}/issues/{{ issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>

@@ -118,6 +118,22 @@ def test_demand_detail_displays_journals_and_redmine_link(monkeypatch) -> None:
     assert "Fluxo institucional" in response.text
     assert "Comentário" in response.text
     assert "http://redmine/issues/9" in response.text
+    assert response.text.count("data-stage-open=") == 12
+    assert 'id="homologation"' in response.text
+    assert 'id="fiscal"' in response.text
+    assert "/static/js/demand_actions.js" in response.text
+
+
+def test_demand_detail_exposes_only_actions_allowed_for_current_role(monkeypatch) -> None:
+    monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert 'data-action-open="triage"' in response.text
+    assert 'data-action-open="start_execution"' not in response.text
 
 
 def test_demand_detail_shows_journal_limitation_when_not_returned(monkeypatch) -> None:

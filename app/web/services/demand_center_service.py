@@ -61,6 +61,7 @@ class DemandView:
     created_at: str
     updated_at: str
     redmine_url: str | None
+    area: str
 
 
 @dataclass(frozen=True)
@@ -259,6 +260,15 @@ class DemandCenterService:
                 return selected, matches
 
     def _view(self, issue: object, redmine_url: str | None) -> DemandView:
+        custom_fields = self._custom_fields(issue)
+        area = next(
+            (
+                value
+                for name, value in custom_fields
+                if name.casefold() in {"área solicitante", "area solicitante", "área"}
+            ),
+            "Não informada",
+        )
         return DemandView(
             id=int(self._value(issue, "id") or 0),
             subject=str(self._value(issue, "subject") or "Sem assunto"),
@@ -271,6 +281,7 @@ class DemandCenterService:
             created_at=str(self._value(issue, "created_on") or "Indisponível"),
             updated_at=str(self._value(issue, "updated_on") or "Indisponível"),
             redmine_url=redmine_url,
+            area=area,
         )
 
     def _custom_fields(self, issue: object) -> list[tuple[str, str]]:

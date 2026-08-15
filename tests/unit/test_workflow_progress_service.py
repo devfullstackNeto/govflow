@@ -29,7 +29,9 @@ def test_workflow_marks_execution_and_return_event() -> None:
     data = WorkflowProgressService().build(issue, statuses)
 
     assert data.recognized is True
+    assert len(data.steps) == 12
     assert next(step for step in data.steps if step.name == "Em Execução").state == "current"
+    assert next(step for step in data.steps if step.name == "Em Execução").label == "Execução"
     assert data.events[0].old_status == "Em Validação Técnica"
     assert data.events[0].new_status == "Em Correção"
 
@@ -52,5 +54,6 @@ def test_workflow_handles_closed_and_unknown_statuses() -> None:
     unknown = WorkflowProgressService().build(SimpleNamespace(status={"name": "Externo"}), [])
 
     assert closed.steps[-1].state == "current"
+    assert closed.steps[-1].gate == "G8"
     assert unknown.recognized is False
     assert all(step.state == "future" for step in unknown.steps)

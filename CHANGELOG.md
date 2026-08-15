@@ -5,6 +5,14 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+### Product Experience V6
+
+- Design System V6, topbar com busca, navegação contextual e estados responsivos.
+- Dashboard convertido em central de decisão com ciclo PDS de doze etapas.
+- Experiência por nove papéis, Meu Trabalho orientado a ações e menu protegido por RBAC.
+- Central de Demandas, detalhe, confirmação, Administração e EA Demo refinados.
+- Documentação explícita das limitações de autenticação, dados demo e API Redmine.
+
 ### Added
 
 - Cinco cenários controlados de validação ponta a ponta no piloto Redmine, incluindo fluxo

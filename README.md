@@ -14,6 +14,11 @@ estruturada da demanda.
 O Portal utiliza o Design System corporativo documentado em
 [docs/design_system.md](docs/design_system.md).
 
+O Product Experience V6 organiza Dashboard, Meu Trabalho, demandas, Governança,
+Administração e Engenharia conforme o papel de demonstração. Decisões, limitações e
+fluxo visual estão documentados em
+[docs/product_experience_v6.md](docs/product_experience_v6.md).
+
 O polimento UX utiliza CSS nativo para microinterações, acessibilidade de foco,
 responsividade e preparação do tema escuro, sem dependências de frontend.
 

@@ -11,16 +11,57 @@ MAIN_FLOW = (
     "Em Execução",
     "Em Validação Técnica",
     "Em Homologação",
+    "Pronta para Implantação",
     "Implantada",
+    "Em Recebimento",
     "Encerrada",
 )
 EXCEPTIONAL_STATUSES = {"Em Correção", "Rejeitada", "Cancelada"}
+
+STAGE_EXPERIENCE = {
+    "Nova": ("Registro", "Formalizar a necessidade", "Demandante", "G1"),
+    "Em Triagem": ("Triagem", "Verificar completude e encaminhamento", "Analista CSTI", "G1"),
+    "Em Análise": ("Análise", "Qualificar escopo e impacto", "Analista CSTI", "G2"),
+    "Priorizada": (
+        "Priorização",
+        "Confirmar valor e ordem de atendimento",
+        "Gestor do Negócio",
+        "G2",
+    ),
+    "Planejada": ("Planejamento", "Preparar a execução", "Analista CSTI", "G3"),
+    "Em Execução": ("Execução", "Construir e registrar evidências", "Executor / Fábrica", "G4"),
+    "Em Validação Técnica": (
+        "Validação",
+        "Verificar critérios e evidências técnicas",
+        "Validador Técnico",
+        "G5",
+    ),
+    "Em Homologação": (
+        "Homologação",
+        "Confirmar o resultado esperado",
+        "Homologador",
+        "G6",
+    ),
+    "Pronta para Implantação": (
+        "Implantação",
+        "Autorizar e preparar a implantação",
+        "Homologador",
+        "G6",
+    ),
+    "Implantada": ("Produção", "Acompanhar a solução implantada", "Fiscal", "G7"),
+    "Em Recebimento": ("Recebimento", "Conferir entrega e medição", "Fiscal", "G8"),
+    "Encerrada": ("Encerramento", "Consolidar aceite e histórico", "Governança", "G8"),
+}
 
 
 @dataclass(frozen=True)
 class WorkflowStep:
     name: str
+    label: str
     state: str
+    purpose: str
+    owner: str
+    gate: str
 
 
 @dataclass(frozen=True)
@@ -47,12 +88,16 @@ class WorkflowProgressService:
         current_index = MAIN_FLOW.index(current_status) if current_status in MAIN_FLOW else None
         steps = [
             WorkflowStep(
-                name,
-                "completed"
+                name=name,
+                label=STAGE_EXPERIENCE[name][0],
+                state="completed"
                 if current_index is not None and index < current_index
                 else "current"
                 if index == current_index
                 else "future",
+                purpose=STAGE_EXPERIENCE[name][1],
+                owner=STAGE_EXPERIENCE[name][2],
+                gate=STAGE_EXPERIENCE[name][3],
             )
             for index, name in enumerate(MAIN_FLOW)
         ]

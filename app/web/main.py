@@ -54,6 +54,7 @@ from app.web.services.demand_wizard_service import DemandWizardService
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
 from app.web.services.product_experience_service import ProductExperienceService
+from app.web.services.role_experience_service import RoleExperienceService
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -165,13 +166,15 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         role = DemoRole(role_value)
     except ValueError:
         role = DemoRole.VALIDADOR
+    current_user = CurrentUser("Usuário de demonstração", role)
     return {
         "request": request,
         "demo_mode": settings.demo_mode,
         "presentation_mode": settings.presentation_mode,
         "page_guide": guide_service.guide_for(page),
         "glossary": guide_service.glossary(),
-        "current_user": CurrentUser("Usuário de demonstração", role),
+        "current_user": current_user,
+        "role_experience": RoleExperienceService().for_user(current_user),
         "demo_roles": tuple(DemoRole),
         **values,
     }
@@ -844,6 +847,13 @@ def demand_detail(request: Request, issue_id: int):
             traceability = None
     key = _demand_key(detail.issue.subject) if detail.issue else None
     governance = _governance().snapshot(key) if key else None
+    actions = (
+        RoleExperienceService().contextual_actions(
+            _current_user(request), detail.issue.status
+        )
+        if detail.issue
+        else ()
+    )
     return templates.TemplateResponse(
         request=request,
         name="demand_detail.html",
@@ -852,6 +862,7 @@ def demand_detail(request: Request, issue_id: int):
             detail=detail,
             engineering=traceability,
             governance=governance,
+            contextual_actions=actions,
         ),
         status_code=detail.status_code,
     )
