@@ -1,5 +1,6 @@
 """MVP FastAPI que consome casos de uso, sem acoplar templates ao cliente HTTP."""
 
+import json
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
@@ -22,18 +23,23 @@ from app.modules.engineering.service import (
 from app.modules.governance import GovernanceService
 from app.modules.identity import CurrentUser, DemoRole
 from app.modules.redmine.admin import AdminDoctor
+from app.modules.redmine.application.command_service import RedmineCommandService
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
 from app.modules.redmine.application.demand_tracker_resolver import (
     DemandTrackerNotFoundError,
     DemandTrackerResolver,
+)
+from app.modules.redmine.application.governed_operations_service import (
+    GovernedOperationsService,
 )
 from app.modules.redmine.application.project_demand_options_service import (
     ProjectDemandOptionsService,
     ProjectNotFoundError,
 )
 from app.modules.redmine.application.read_service import RedmineReadService
+from app.modules.redmine.application.workflow_service import RedmineWorkflowService
 from app.modules.redmine.client import RedmineClient
-from app.modules.redmine.domain import RedmineIssueCreationError
+from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
 from app.web.dto.demand_wizard import DemandClassification, DemandNeed, DemandOrigin
@@ -199,6 +205,118 @@ def _demand_key(subject: str) -> str | None:
 
 def _engineering_service() -> EngineeringService:
     return EngineeringService(ConfigManager().load())
+
+
+def _current_user(request: Request) -> CurrentUser:
+    try:
+        role = DemoRole(request.cookies.get("govflow_demo_role", DemoRole.VALIDADOR.value))
+    except ValueError:
+        role = DemoRole.VALIDADOR
+    return CurrentUser("Usuário de demonstração", role)
+
+
+@app.post("/demands/{issue_id}/commands")
+def update_demand(
+    request: Request,
+    issue_id: int,
+    action: str = Form(...),
+    subject: str | None = Form(None),
+    description: str | None = Form(None),
+    priority_id: int | None = Form(None),
+    assigned_to_id: int | None = Form(None),
+    tracker_id: int | None = Form(None),
+    custom_fields_json: str | None = Form(None),
+    notes: str | None = Form(None),
+    reason: str | None = Form(None),
+    unblock_owner: str | None = Form(None),
+    original_issue_id: int | None = Form(None),
+):
+    reader, _, _ = _services()
+    settings = ConfigManager().load()
+    if reader is None or not settings.redmine_url:
+        raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    try:
+        custom_fields = json.loads(custom_fields_json) if custom_fields_json else None
+    except json.JSONDecodeError as error:
+        raise HTTPException(
+            status_code=422,
+            detail="Os campos personalizados são inválidos.",
+        ) from error
+    if custom_fields is not None and (
+        not isinstance(custom_fields, list)
+        or not all(isinstance(item, dict) for item in custom_fields)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Os campos personalizados devem ser uma lista de valores.",
+        )
+    changes = {
+        key: value
+        for key, value in {
+            "subject": subject,
+            "description": description,
+            "priority_id": priority_id,
+            "assigned_to_id": assigned_to_id,
+            "tracker_id": tracker_id,
+            "custom_fields": custom_fields,
+        }.items()
+        if value is not None
+    }
+    try:
+        command = RedmineCommandService(
+            IssueWriter(settings.redmine_url, settings.redmine_api_key), reader
+        )
+        user = _current_user(request)
+        if notes:
+            issue = command.comment(issue_id, user, notes)
+        elif changes:
+            issue = command.update(issue_id, user, action, changes)
+        elif action in {
+            "cancel",
+            "block",
+            "request_complement",
+            "mark_duplicate",
+            "reject",
+            "reopen",
+        }:
+            operations = GovernedOperationsService(
+                RedmineWorkflowService(command.writer, command.reader),
+                command.writer,
+            )
+            if action == "cancel":
+                issue = operations.cancel(issue_id, user, reason or "")
+            elif action == "block":
+                issue = operations.block(issue_id, user, reason or "", unblock_owner)
+            elif action == "request_complement":
+                issue = operations.request_complement(issue_id, user, reason or "")
+            elif action == "mark_duplicate":
+                issue = operations.mark_duplicate(issue_id, user, original_issue_id, reason or "")
+            elif action == "reject":
+                issue = operations.reject(issue_id, user, reason or "")
+            else:
+                issue = operations.reopen(issue_id, user, reason or "")
+        elif action in {
+            "triage",
+            "analyze",
+            "refine",
+            "prioritize",
+            "plan",
+            "start_execution",
+            "send_to_validation",
+            "technical_validate",
+            "homologate",
+            "correct_delivery",
+            "reject_to_correction",
+        }:
+            issue = command.transition(issue_id, user, action, reason).issue
+        else:
+            raise ValueError("Informe uma alteração ou uma transição institucional válida.")
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except (RedmineIssueUpdateError, ValueError) as error:
+        detail = getattr(error, "user_message", str(error))
+        raise HTTPException(status_code=422, detail=detail) from error
+    return {"issue": issue.model_dump()}
 
 
 @app.get("/glossary")

@@ -1,9 +1,10 @@
+import json
 import logging
 
 import httpx
 import pytest
 
-from app.modules.redmine.domain import RedmineIssueCreationError
+from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 from app.modules.redmine.providers.issue_writer import IssueWriter
 
 
@@ -89,3 +90,34 @@ def test_issue_writer_handles_unavailable_redmine_without_sensitive_logging(capl
     assert captured.value.status_code is None
     assert "api-key-should-not-be-logged" not in caplog.text
     assert "Dados sensíveis" not in caplog.text
+
+
+def test_issue_writer_updates_issue_and_adds_issue_relation() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(204)
+
+    writer = _writer(handler)
+    writer.update(42, {"priority_id": 3, "assigned_to_id": 9, "status_id": 5})
+    writer.create_relation(42, 18)
+
+    assert [request.method for request in requests] == ["PUT", "POST"]
+    assert requests[0].url.path == "/issues/42.json"
+    assert json.loads(requests[0].content) == {
+        "issue": {"priority_id": 3, "assigned_to_id": 9, "status_id": 5}
+    }
+    assert requests[1].url.path == "/issue_relations.json"
+
+
+@pytest.mark.parametrize("status_code", [400, 401, 403, 404, 409, 422, 500])
+def test_issue_writer_sanitizes_update_errors(status_code: int) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status_code, json={"errors": ["private details"]})
+
+    with pytest.raises(RedmineIssueUpdateError) as captured:
+        _writer(handler).update(42, {"priority_id": 3})
+
+    assert captured.value.status_code == status_code
+    assert "private details" not in captured.value.user_message

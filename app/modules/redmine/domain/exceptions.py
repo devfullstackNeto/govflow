@@ -17,3 +17,12 @@ class RedmineIssueCreationError(Exception):
         self.user_message = user_message
         self.status_code = status_code
         self.error_count = error_count
+
+
+class RedmineIssueUpdateError(Exception):
+    """Falha sanitizada durante alteração de uma issue no Redmine."""
+
+    def __init__(self, user_message: str, status_code: int | None = None) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+        self.status_code = status_code

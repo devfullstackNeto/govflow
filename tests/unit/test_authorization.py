@@ -10,3 +10,16 @@ def test_roles_are_enforced_by_the_backend_policy() -> None:
     assert not policy.can(demandante, "technical_validation")
     assert not policy.can(executor, "homologate")
     assert policy.can(homologador, "homologate")
+
+
+def test_institutional_actions_are_centrally_constrained() -> None:
+    policy = AuthorizationService()
+    demandante = CurrentUser("Ana", DemoRole.DEMANDANTE)
+    executor = CurrentUser("Eduardo", DemoRole.EXECUTOR)
+    homologador = CurrentUser("Gabriela", DemoRole.HOMOLOGADOR)
+    administrator = CurrentUser("Rui", DemoRole.ADMINISTRADOR)
+
+    assert not policy.can(demandante, "technical_validate")
+    assert not policy.can(executor, "homologate")
+    assert not policy.can(homologador, "start_execution")
+    assert policy.can(administrator, "administrative_configuration")

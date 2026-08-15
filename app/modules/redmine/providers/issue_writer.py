@@ -6,13 +6,13 @@ import httpx
 from pydantic import ValidationError
 
 from app.modules.redmine.application.models import CreatedIssue
-from app.modules.redmine.domain import RedmineIssueCreationError
+from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 
 logger = logging.getLogger("govflow.redmine.issue_writer")
 
 
 class IssueWriter:
-    """Único adaptador de escrita do MVP; emite somente POST /issues.json."""
+    """Escreve no Redmine sem manter qualquer estado local de issues."""
 
     def __init__(
         self,
@@ -47,6 +47,66 @@ class IssueWriter:
             )
             self._log_failure(failure)
             raise failure from error
+
+    def update(self, issue_id: int, changes: dict[str, object]) -> None:
+        try:
+            response = self._client.put(f"/issues/{issue_id}.json", json={"issue": changes})
+        except httpx.RequestError as error:
+            failure = RedmineIssueUpdateError(
+                "Não foi possível conectar ao Redmine. Tente novamente em instantes."
+            )
+            self._log_update_failure(failure)
+            raise failure from error
+        if response.is_error:
+            failure = self._update_http_error(response)
+            self._log_update_failure(failure)
+            raise failure
+
+    def create_relation(
+        self,
+        issue_id: int,
+        related_issue_id: int,
+        relation_type: str = "duplicates",
+    ) -> None:
+        """Cria uma relação oficial entre issues antes de reler a origem."""
+
+        payload = {
+            "issue_relation": {
+                "issue_id": issue_id,
+                "issue_to_id": related_issue_id,
+                "relation_type": relation_type,
+            }
+        }
+        try:
+            response = self._client.post("/issue_relations.json", json=payload)
+        except httpx.RequestError as error:
+            failure = RedmineIssueUpdateError(
+                "Não foi possível conectar ao Redmine. Tente novamente em instantes."
+            )
+            self._log_update_failure(failure)
+            raise failure from error
+        if response.is_error:
+            failure = self._update_http_error(response)
+            self._log_update_failure(failure)
+            raise failure
+
+    @staticmethod
+    def _update_http_error(response: httpx.Response) -> RedmineIssueUpdateError:
+        messages = {
+            400: "O Redmine rejeitou a alteração. Revise os dados e tente novamente.",
+            401: "Não foi possível autenticar no Redmine. Contate a administração.",
+            403: "A credencial não possui permissão para alterar esta demanda.",
+            404: "A demanda não foi encontrada no Redmine.",
+            409: "O Redmine identificou um conflito. Atualize a demanda e tente novamente.",
+            422: "O Redmine rejeitou a alteração. Revise os dados e tente novamente.",
+        }
+        message = messages.get(response.status_code)
+        message = message or (
+            "O Redmine está indisponível no momento. Tente novamente em instantes."
+            if response.status_code >= 500
+            else "Não foi possível alterar a demanda no Redmine."
+        )
+        return RedmineIssueUpdateError(message, response.status_code)
 
     def _connection_error(self, error: httpx.RequestError) -> RedmineIssueCreationError:
         failure = RedmineIssueCreationError(
@@ -130,4 +190,11 @@ class IssueWriter:
             error.category,
             error.status_code,
             error.error_count,
+        )
+
+    @staticmethod
+    def _log_update_failure(error: RedmineIssueUpdateError) -> None:
+        logger.warning(
+            "event=redmine_issue_update_failed status_code=%s",
+            error.status_code,
         )
