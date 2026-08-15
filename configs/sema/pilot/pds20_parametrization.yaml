@@ -1,0 +1,54 @@
+apiVersion: govflow/v1
+kind: RedminePds20Pilot
+metadata:
+  name: sema-pds20-pilot
+  environment: local-homologacao
+spec:
+  project_identifier: sema-governanca-demandas-piloto
+  primary_tracker: Demanda
+  trackers: [Demanda, Requisito, História de Usuário, Tarefa, Defeito]
+  statuses:
+    - {name: Nova, is_closed: false}
+    - {name: Em Triagem, is_closed: false}
+    - {name: Em Análise, is_closed: false}
+    - {name: Priorizada, is_closed: false}
+    - {name: Planejada, is_closed: false}
+    - {name: Em Execução, is_closed: false}
+    - {name: Em Validação Técnica, is_closed: false}
+    - {name: Em Homologação, is_closed: false}
+    - {name: Pronta para Implantação, is_closed: false}
+    - {name: Implantada, is_closed: false}
+    - {name: Em Recebimento, is_closed: false}
+    - {name: Encerrada, is_closed: true}
+    - {name: Em Complementação, is_closed: false}
+    - {name: Em Correção, is_closed: false}
+    - {name: Bloqueada, is_closed: false}
+    - {name: Suspensa, is_closed: false}
+    - {name: Rejeitada, is_closed: true}
+    - {name: Cancelada, is_closed: true}
+    - {name: Duplicada, is_closed: true}
+  role_mapping:
+    Demandante: Demandante
+    Gestor do Negócio: Gerente
+    Analista CSTI: Analista Técnico
+    Executor / Fábrica: Executor e Fábrica
+    Validador Técnico: Validador Técnico
+    Homologador: Homologador
+    Fiscal: Fiscal
+    Governança: Gerente
+  fields:
+    - {name: Gestor do Negócio, field_format: string}
+    - {name: Público / Processo Afetado, field_format: text}
+    - {name: Obrigação Legal, field_format: text}
+    - {name: Risco, field_format: list, possible_values: [Baixo, Médio, Alto, Crítico]}
+    - {name: Dados Pessoais, field_format: list, possible_values: [Não, Sim, A confirmar]}
+    - {name: Integrações, field_format: text}
+    - {name: Modalidade de Execução, field_format: list, possible_values: [Interna, Fábrica, Contrato, Projeto]}
+    - {name: Justificativa de Exceção, field_format: text}
+  workflow:
+    Triagem e Atendimento: [[Nova, Em Triagem], [Nova, Em Complementação], [Nova, Cancelada], [Em Complementação, Em Triagem], [Em Complementação, Cancelada]]
+    Analista Técnico: [[Em Triagem, Em Análise], [Em Triagem, Em Complementação], [Em Triagem, Duplicada], [Em Triagem, Cancelada], [Em Análise, Priorizada], [Em Análise, Em Complementação], [Em Análise, Suspensa], [Em Análise, Rejeitada], [Em Análise, Cancelada]]
+    Gerente: [[Priorizada, Planejada], [Priorizada, Suspensa], [Priorizada, Cancelada], [Planejada, Em Execução], [Planejada, Suspensa], [Planejada, Cancelada], [Implantada, Em Recebimento], [Implantada, Bloqueada], [Em Recebimento, Encerrada], [Em Recebimento, Bloqueada], [Encerrada, Em Triagem]]
+    Executor e Fábrica: [[Em Execução, Em Validação Técnica], [Em Execução, Em Correção], [Em Execução, Bloqueada], [Em Correção, Em Execução], [Em Correção, Em Validação Técnica], [Em Correção, Bloqueada], [Bloqueada, Em Execução]]
+    Validador Técnico: [[Em Validação Técnica, Em Homologação], [Em Validação Técnica, Em Correção], [Em Validação Técnica, Rejeitada], [Em Validação Técnica, Bloqueada]]
+    Homologador: [[Em Homologação, Pronta para Implantação], [Em Homologação, Em Correção], [Em Homologação, Bloqueada], [Em Homologação, Rejeitada], [Pronta para Implantação, Implantada], [Pronta para Implantação, Bloqueada]]

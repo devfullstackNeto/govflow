@@ -1,0 +1,13 @@
+{
+  "generated_at": "2026-08-15T15:23:39Z",
+  "environment": "local-homologacao / redmine_app",
+  "sanitized": true,
+  "pilot_project": {"id": 3, "identifier": "sema-governanca-demandas-piloto"},
+  "status_count": 19,
+  "tracker_count": 2,
+  "role_count": 10,
+  "custom_field_count": 37,
+  "demand_workflow_transition_count": 23,
+  "missing_pds_states": ["Pronta para Implantação", "Em Recebimento", "Em Complementação", "Bloqueada", "Suspensa", "Duplicada"],
+  "secrets_included": false
+}
