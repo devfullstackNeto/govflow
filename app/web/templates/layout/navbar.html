@@ -1,4 +1,11 @@
 <header class="navbar">
   <span class="navbar-title">{% block navbar_title %}Portal GovFlow{% endblock %}</span>
-  <span class="navbar-meta">{% if demo_mode %}<span class="badge">Ambiente de Demonstração</span> · {% endif %}{% if presentation_mode %}Modo apresentação · {% endif %}Ambiente local · Estado do Redmine disponível no diagnóstico</span>
+  <div class="navbar-meta">
+    {% if demo_mode %}<span class="badge">Ambiente de Demonstração</span> · {% endif %}{% if presentation_mode %}Modo apresentação · {% endif %}{{ current_user.role }}
+    <form class="role-simulator" method="post" action="/demo/role">
+      <input type="hidden" name="next_url" value="{{ request.url.path }}">
+      <label>Visualizar como<select name="role" onchange="this.form.submit()">{% for role in demo_roles %}<option value="{{ role.value }}"{% if role == current_user.role %} selected{% endif %}>{{ role.value }}</option>{% endfor %}</select></label>
+      <noscript><button type="submit">Aplicar</button></noscript>
+    </form>
+  </div>
 </header>

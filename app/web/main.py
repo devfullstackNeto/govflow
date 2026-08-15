@@ -20,6 +20,7 @@ from app.modules.engineering.service import (
     EnterpriseArchitectUnavailableError,
 )
 from app.modules.governance import GovernanceService
+from app.modules.identity import CurrentUser, DemoRole
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
 from app.modules.redmine.application.demand_tracker_resolver import (
@@ -153,14 +154,30 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         else None
     )
     guide_service = GuidedExperienceService()
+    role_value = request.cookies.get("govflow_demo_role", DemoRole.VALIDADOR.value)
+    try:
+        role = DemoRole(role_value)
+    except ValueError:
+        role = DemoRole.VALIDADOR
     return {
         "request": request,
         "demo_mode": settings.demo_mode,
         "presentation_mode": settings.presentation_mode,
         "page_guide": guide_service.guide_for(page),
         "glossary": guide_service.glossary(),
+        "current_user": CurrentUser("Usuário de demonstração", role),
+        "demo_roles": tuple(DemoRole),
         **values,
     }
+
+
+@app.post("/demo/role")
+def select_demo_role(role: DemoRole = Form(...), next_url: str = Form("/")):
+    """Altera somente o perfil visual do ambiente de demonstração."""
+
+    response = RedirectResponse(next_url if next_url.startswith("/") else "/", status_code=303)
+    response.set_cookie("govflow_demo_role", role.value, httponly=True, samesite="lax")
+    return response
 
 
 @lru_cache(maxsize=1)
