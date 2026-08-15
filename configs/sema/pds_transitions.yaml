@@ -1,0 +1,18 @@
+apiVersion: govflow/v1
+kind: PdsTransitionMatrix
+metadata:
+  name: sema-pds-2-transition-matrix
+spec:
+  transitions:
+    "Registrada": ["Em Triagem", "Em Complementação", "Cancelada"]
+    "Em Triagem": ["Em Análise / Refinamento", "Em Complementação", "Duplicada", "Cancelada"]
+    "Em Análise / Refinamento": ["Priorizada / Backlog", "Suspensa", "Rejeitada", "Em Complementação"]
+    "Priorizada / Backlog": ["Planejada / Autorizada", "Cancelada"]
+    "Planejada / Autorizada": ["Em Execução"]
+    "Em Execução": ["Em Validação Técnica", "Bloqueada", "Em Correção"]
+    "Em Validação Técnica": ["Em Homologação", "Em Correção", "Rejeitada"]
+    "Em Homologação": ["Pronta para Implantação", "Em Correção", "Bloqueada"]
+    "Pronta para Implantação": ["Em Produção / Monitoramento"]
+    "Em Produção / Monitoramento": ["Em Recebimento", "Em Correção"]
+    "Em Recebimento": ["Encerrada", "Bloqueada"]
+    "Encerrada": ["Em Triagem"]

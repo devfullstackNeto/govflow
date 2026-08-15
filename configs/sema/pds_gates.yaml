@@ -1,0 +1,14 @@
+apiVersion: govflow/v1
+kind: PdsGatePolicy
+metadata:
+  name: sema-pds-2-gates
+spec:
+  gates:
+    G1: {name: "Pronta para análise", requirements: [description, requester_area]}
+    G2: {name: "Pronta para priorização", requirements: [priority, urgency, scope]}
+    G3: {name: "Pronta para execução", requirements: [assignee, acceptance_criteria]}
+    G4: {name: "Pronta para testes", requirements: [implementation_evidence]}
+    G5: {name: "Pronta para homologação", requirements: [technical_evidence, homologation_evidence]}
+    G6: {name: "Pronta para produção", requirements: [deployment_evidence]}
+    G7: {name: "Pronta para recebimento", requirements: [receipt_evidence]}
+    G8: {name: "Pronta para encerramento", requirements: [closing_evidence]}

@@ -61,7 +61,11 @@ class AuthorizationService:
             "analyze": {DemoRole.ANALISTA, DemoRole.ADMINISTRADOR},
             "refine": {DemoRole.ANALISTA, DemoRole.ADMINISTRADOR},
             "plan": {DemoRole.ANALISTA, DemoRole.GESTOR, DemoRole.ADMINISTRADOR},
-            "technical_validate": {DemoRole.VALIDADOR, DemoRole.ADMINISTRADOR},
+            "technical_validate": {
+                DemoRole.ANALISTA,
+                DemoRole.VALIDADOR,
+                DemoRole.ADMINISTRADOR,
+            },
             "technical_validation": {DemoRole.VALIDADOR, DemoRole.ADMINISTRADOR},
             "homologate": {DemoRole.HOMOLOGADOR, DemoRole.ADMINISTRADOR},
             "reject_to_correction": {DemoRole.VALIDADOR, DemoRole.ADMINISTRADOR},

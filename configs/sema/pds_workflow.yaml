@@ -3,25 +3,25 @@ kind: RedmineWorkflowMapping
 metadata:
   name: sema-pds-2-workflow
 spec:
-  # Os valores são nomes configurados no Redmine, nunca IDs. Ajuste-os após a
-  # parametrização institucional; o GovFlow apenas detecta e utiliza o catálogo.
+  # Snapshot RC1: aliases confirmados no catálogo do piloto em 2026-08-15.
+  # Os valores são nomes configurados no Redmine, nunca IDs.
   states:
-    "Registrada": ["Nova"]
+    "Registrada": ["Nova", "Backlog", "A Fazer"]
     "Em Triagem": ["Em Triagem"]
-    "Em Análise / Refinamento": ["Em Elicitação", "Em Refinamento", "Em Análise"]
+    "Em Análise / Refinamento": ["Em Análise"]
     "Priorizada / Backlog": ["Priorizada"]
-    "Planejada / Autorizada": ["Planejada", "Pronta para Desenvolvimento"]
+    "Planejada / Autorizada": ["Planejada"]
     "Em Execução": ["Em Execução", "Em Desenvolvimento"]
     "Em Validação Técnica": ["Em Validação Técnica", "Em Teste"]
-    "Em Homologação": ["Em Homologação"]
-    "Pronta para Implantação": ["Pronta para Implantação"]
+    "Em Homologação": ["Em Homologação", "Homologação"]
+    "Pronta para Implantação": []
     "Em Produção / Monitoramento": ["Implantada"]
-    "Em Recebimento": ["Em Recebimento"]
-    "Encerrada": ["Encerrada"]
-    "Em Complementação": ["Em Complementação"]
+    "Em Recebimento": []
+    "Encerrada": ["Encerrada", "Concluído"]
+    "Em Complementação": []
     "Em Correção": ["Em Correção"]
-    "Bloqueada": ["Bloqueada"]
-    "Suspensa": ["Suspensa"]
+    "Bloqueada": []
+    "Suspensa": []
     "Rejeitada": ["Rejeitada"]
     "Cancelada": ["Cancelada"]
-    "Duplicada": ["Duplicada"]
+    "Duplicada": []

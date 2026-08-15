@@ -43,6 +43,7 @@ markers = [
   "unit: teste isolado, sem recursos externos",
   "integration: teste de integração entre componentes",
   "functional: teste de comportamento ponta a ponta",
+  "redmine_integration: teste opt-in contra o Redmine piloto; nunca executado no CI comum",
 ]
 
 [tool.coverage.run]

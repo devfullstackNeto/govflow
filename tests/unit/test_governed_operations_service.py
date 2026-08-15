@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from app.modules.identity import CurrentUser, DemoRole
+from app.modules.redmine.application.gate_service import GateService
 from app.modules.redmine.application.governed_operations_service import (
     GovernedOperationsService,
 )
@@ -11,15 +12,19 @@ from app.modules.redmine.providers.issue_writer import IssueWriter
 
 
 class Reader:
+    def __init__(self) -> None:
+        self.issue_calls = 0
+
     def demand_options(self):
         return [], [], [IssueStatus(id=11, name="Cancelada"), IssueStatus(id=12, name="Duplicada")]
 
     def issue(self, issue_id: int) -> Issue:
+        self.issue_calls += 1
         return Issue(
             id=issue_id,
             subject="Demanda",
             project={"name": "PDS"},
-            status={"name": "Nova"},
+            status={"name": "Nova"} if self.issue_calls == 1 else {"id": 12, "name": "Duplicada"},
         )
 
 
@@ -36,7 +41,13 @@ def _operations(requests: list[httpx.Request]) -> GovernedOperationsService:
     workflow = RedmineWorkflowService(
         writer,
         Reader(),
-        {"Cancelada": ("Cancelada",), "Duplicada": ("Duplicada",)},
+        {
+            "Registrada": ("Nova",),
+            "Cancelada": ("Cancelada",),
+            "Duplicada": ("Duplicada",),
+        },
+        {"Registrada": ("Cancelada", "Duplicada")},
+        GateService({}),
     )
     return GovernedOperationsService(workflow, writer)
 
