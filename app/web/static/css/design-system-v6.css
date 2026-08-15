@@ -47,6 +47,7 @@ body { background: var(--v6-canvas); color: var(--v6-ink); }
 .role-simulator { display: flex; align-items: center; gap: 8px; margin: 0; }
 .role-simulator label { display: flex; align-items: center; gap: 6px; color: var(--v6-muted); font-size: .72rem; }
 .role-simulator select { max-width: 170px; min-height: 32px; padding: 4px 24px 4px 7px; }
+.demo-help { display: grid; width: 26px; height: 26px; place-items: center; padding: 0; border: 1px solid var(--v6-line); border-radius: 50%; background: #fff; color: var(--v6-brand); font-weight: 800; }
 .decision-metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 30px; }
 .decision-metric { display: grid; min-height: 128px; align-content: space-between; padding: 17px; border-top: 3px solid var(--v6-brand); border-radius: var(--v6-radius); background: #fff; box-shadow: var(--v6-shadow); color: var(--v6-ink); text-decoration: none; }
 .decision-metric:hover { transform: translateY(-2px); }

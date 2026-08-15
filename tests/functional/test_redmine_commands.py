@@ -34,7 +34,7 @@ def _configure(monkeypatch) -> Writer:
             load=lambda: SimpleNamespace(
                 redmine_url="https://redmine.example",
                 redmine_api_key="key",
-                demo_mode=False,
+                demo_mode=True,
                 presentation_mode=False,
             )
         ),

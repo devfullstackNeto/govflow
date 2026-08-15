@@ -47,4 +47,21 @@ def test_homologation_actions_never_exceed_existing_rbac_grants() -> None:
 
     actions = service.contextual_actions(user, "Em Homologação")
 
-    assert [action.action for action in actions] == ["homologate", "reject"]
+    assert [action.action for action in actions] == [
+        "homologate",
+        "homologate_with_reservation",
+        "reject_homologation",
+        "block_homologation",
+    ]
+    assert actions[1].requires_reason is True
+
+
+def test_post_deployment_actions_are_restricted_to_expected_roles() -> None:
+    service = RoleExperienceService()
+    fiscal = CurrentUser("Fiscal", DemoRole.FISCAL)
+    executor = CurrentUser("Executor", DemoRole.EXECUTOR)
+
+    assert [item.action for item in service.contextual_actions(fiscal, "Implantada")] == [
+        "send_to_receipt"
+    ]
+    assert service.contextual_actions(executor, "Implantada") == ()

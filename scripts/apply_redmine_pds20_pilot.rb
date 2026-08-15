@@ -36,7 +36,13 @@ spec.fetch("fields").each do |item|
   field.save!
 end
 
-roles = spec.fetch("role_mapping").values.uniq.map { |name| Role.find_by!(name: name) }
+role_names = (spec.fetch("role_mapping").values + spec.fetch("workflow").keys).uniq
+roles = role_names.map { |name| Role.find_by!(name: name) }
+spec.fetch("role_permissions", {}).each do |name, permissions|
+  role = Role.find_by!(name: name)
+  role.permissions = (role.permissions + permissions.map(&:to_sym)).uniq
+  role.save!
+end
 WorkflowTransition.where(tracker: primary_tracker, role_id: roles.map(&:id)).delete_all
 spec.fetch("workflow").each do |role_name, transitions|
   role = Role.find_by!(name: role_name)

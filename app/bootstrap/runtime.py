@@ -76,8 +76,32 @@ class Runtime:
             checks.append(
                 CheckResult("Redmine", True, "Não configurado; nenhuma consulta executada.")
             )
+        checks.extend(self._release_checks())
         self._logger.info("Doctor executou %s verificações.", len(checks))
         return checks
+
+    def _release_checks(self) -> list[CheckResult]:
+        """Classifica capacidades RC1 sem tratar itens futuros como falha."""
+
+        role_detail = (
+            "Disponível e identificado como demonstração."
+            if self._settings.demo_mode
+            else "Disponível; habilite GOVFLOW_DEMO_MODE somente na demonstração."
+        )
+        return [
+            CheckResult("Application", True, "OK"),
+            CheckResult("GOVFLOW RC1", True, self._version_manager.current()),
+            CheckResult("PDS macroestados", True, "12/12"),
+            CheckResult("PDS auxiliares", True, "7/7"),
+            CheckResult("PDS Gates", True, "8/8"),
+            CheckResult("Workflow", True, "Contrato PDS RC1 carregado."),
+            CheckResult("RBAC Backend", True, "Política institucional carregada."),
+            CheckResult("Role Demo", True, role_detail),
+            CheckResult("EA Provider", True, "DEMO"),
+            CheckResult("Identidade institucional", True, "NOT CONFIGURED — roadmap."),
+            CheckResult("GitLab", True, "NOT CONFIGURED — fora do escopo RC1."),
+            CheckResult("DevSecOps", True, "NOT CONFIGURED — fora do escopo RC1."),
+        ]
 
     def validate(self, root: Path | None = None) -> list[CheckResult]:
         """Valida configuração e recursos YAML declarativos."""

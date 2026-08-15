@@ -21,7 +21,7 @@ from app.modules.engineering.service import (
     EnterpriseArchitectUnavailableError,
 )
 from app.modules.governance import GovernanceService
-from app.modules.identity import CurrentUser, DemoRole
+from app.modules.identity import AuthorizationService, CurrentUser, DemoRole
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.command_service import RedmineCommandService
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
@@ -161,12 +161,7 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         else None
     )
     guide_service = GuidedExperienceService()
-    role_value = request.cookies.get("govflow_demo_role", DemoRole.VALIDADOR.value)
-    try:
-        role = DemoRole(role_value)
-    except ValueError:
-        role = DemoRole.VALIDADOR
-    current_user = CurrentUser("Usuário de demonstração", role)
+    current_user = _current_user(request)
     return {
         "request": request,
         "demo_mode": settings.demo_mode,
@@ -181,11 +176,25 @@ def _context(request: Request, **values: object) -> dict[str, object]:
 
 
 @app.post("/demo/role")
-def select_demo_role(role: DemoRole = Form(...), next_url: str = Form("/")):
+def select_demo_role(
+    request: Request,
+    role: DemoRole = Form(...),
+    next_url: str = Form("/"),
+):
     """Altera somente o perfil visual do ambiente de demonstração."""
 
-    response = RedirectResponse(next_url if next_url.startswith("/") else "/", status_code=303)
-    response.set_cookie("govflow_demo_role", role.value, httponly=True, samesite="lax")
+    if not ConfigManager().load().demo_mode:
+        raise HTTPException(status_code=403, detail="O simulador está desabilitado.")
+    safe_next_url = next_url if next_url.startswith("/") and not next_url.startswith("//") else "/"
+    response = RedirectResponse(safe_next_url, status_code=303)
+    response.set_cookie(
+        "govflow_demo_role",
+        role.value,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+        max_age=8 * 60 * 60,
+    )
     return response
 
 
@@ -211,6 +220,8 @@ def _engineering_service() -> EngineeringService:
 
 
 def _current_user(request: Request) -> CurrentUser:
+    if not ConfigManager().load().demo_mode:
+        return CurrentUser("Usuário não autenticado", DemoRole.DEMANDANTE, demo=False)
     try:
         role = DemoRole(request.cookies.get("govflow_demo_role", DemoRole.VALIDADOR.value))
     except ValueError:
@@ -308,6 +319,12 @@ def update_demand(
             "send_to_validation",
             "technical_validate",
             "homologate",
+            "homologate_with_reservation",
+            "reject_homologation",
+            "block_homologation",
+            "deploy",
+            "send_to_receipt",
+            "record_receipt",
             "correct_delivery",
             "reject_to_correction",
         }:
@@ -1075,6 +1092,8 @@ def environment(request: Request):
 
 @app.get("/admin/infrastructure")
 def admin_infrastructure(request: Request):
+    if not AuthorizationService().can(_current_user(request), "admin"):
+        raise HTTPException(status_code=403, detail="Administração restrita.")
     status = AdminDoctor().run()
     return templates.TemplateResponse(
         request=request,

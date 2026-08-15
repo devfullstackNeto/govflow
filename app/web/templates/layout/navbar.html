@@ -13,6 +13,7 @@
       <input type="hidden" name="next_url" value="{{ request.url.path }}">
       <label><span>Visualizar como</span><select name="role" onchange="this.form.submit()">{% for role in demo_roles %}<option value="{{ role.value }}"{% if role == current_user.role %} selected{% endif %}>{{ role.value }}</option>{% endfor %}</select></label>
       <span class="demo-indicator">Modo demonstração</span>
+      <button type="button" class="demo-help" data-tooltip="Este recurso simula perfis exclusivamente para demonstração. Em ambiente institucional, a identidade será fornecida por mecanismo corporativo configurável." aria-label="Sobre o simulador de perfis">?</button>
       <noscript><button type="submit">Aplicar</button></noscript>
     </form>
     {% endif %}

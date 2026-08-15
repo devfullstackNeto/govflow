@@ -7,7 +7,9 @@ from app.web import main
 app = main.app
 
 
-def _client_for(role: str) -> TestClient:
+def _client_for(role: str, monkeypatch) -> TestClient:
+    settings = SimpleNamespace(demo_mode=True, presentation_mode=False)
+    monkeypatch.setattr(main, "ConfigManager", lambda: SimpleNamespace(load=lambda: settings))
     client = TestClient(app)
     response = client.post(
         "/demo/role",
@@ -18,8 +20,8 @@ def _client_for(role: str) -> TestClient:
     return client
 
 
-def test_demandante_navigation_is_focused_on_work() -> None:
-    response = _client_for("Demandante").get("/my-work")
+def test_demandante_navigation_is_focused_on_work(monkeypatch) -> None:
+    response = _client_for("Demandante", monkeypatch).get("/my-work")
 
     assert response.status_code == 200
     assert "Meu Trabalho" in response.text
@@ -28,9 +30,9 @@ def test_demandante_navigation_is_focused_on_work() -> None:
     assert 'href="/engineering"' not in response.text
 
 
-def test_governance_and_admin_navigation_follow_role() -> None:
-    governance = _client_for("Governança / CPQSI").get("/my-work")
-    admin = _client_for("Administrador").get("/my-work")
+def test_governance_and_admin_navigation_follow_role(monkeypatch) -> None:
+    governance = _client_for("Governança / CPQSI", monkeypatch).get("/my-work")
+    admin = _client_for("Administrador", monkeypatch).get("/my-work")
 
     assert 'href="/governance/gates"' in governance.text
     assert 'href="/admin/infrastructure"' not in governance.text
@@ -40,7 +42,7 @@ def test_governance_and_admin_navigation_follow_role() -> None:
 def test_v6_shell_exposes_search_profile_and_demo_disclaimer(monkeypatch) -> None:
     settings = SimpleNamespace(demo_mode=True, presentation_mode=False)
     monkeypatch.setattr(main, "ConfigManager", lambda: SimpleNamespace(load=lambda: settings))
-    response = _client_for("Validador Técnico").get("/my-work")
+    response = _client_for("Validador Técnico", monkeypatch).get("/my-work")
 
     assert "/static/css/design-system-v6.css" in response.text
     assert 'role="search"' in response.text

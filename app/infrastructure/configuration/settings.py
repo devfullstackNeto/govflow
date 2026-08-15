@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     engineering_provider: str = "demo"
     demo_mode: bool = False
     presentation_mode: bool = False
-    presentation_mode: bool = False
     enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
     enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
     enterprise_architect_timeout: int = 15

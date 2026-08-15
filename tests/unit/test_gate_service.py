@@ -73,3 +73,21 @@ def test_gate_exception_requires_governance_and_complete_information() -> None:
         service.validate_exception(evaluation, exception, CurrentUser("Ana", DemoRole.ANALISTA))
     with pytest.raises(GateBlockedError):
         raise GateBlockedError(evaluation)
+
+
+def test_post_deployment_gates_use_receipt_and_closing_evidence() -> None:
+    service = GateService(
+        {
+            "G7": {"name": "Recebimento", "requirements": ["receipt_evidence"]},
+            "G8": {"name": "Encerramento", "requirements": ["closing_evidence"]},
+        }
+    )
+    issue = _issue(
+        custom_fields=[
+            {"name": "Evidência de Recebimento", "value": "Termo 2026-08"},
+            {"name": "Parecer Fiscal", "value": "Favorável"},
+        ]
+    )
+
+    assert service.evaluate("G7", issue).passed
+    assert service.evaluate("G8", issue).passed

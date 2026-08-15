@@ -43,6 +43,10 @@ class RedmineWorkflowService:
         "send_to_validation": "Em Validação Técnica",
         "technical_validate": "Em Homologação",
         "homologate": "Pronta para Implantação",
+        "homologate_with_reservation": "Pronta para Implantação",
+        "deploy": "Em Produção / Monitoramento",
+        "send_to_receipt": "Em Recebimento",
+        "record_receipt": "Encerrada",
         "correct_delivery": "Em Correção",
         "reject_to_correction": "Em Correção",
         "request_complement": "Em Complementação",
@@ -52,6 +56,7 @@ class RedmineWorkflowService:
         "mark_duplicate": "Duplicada",
         "reject": "Rejeitada",
         "reject_homologation": "Rejeitada",
+        "block_homologation": "Bloqueada",
         "reopen": "Em Triagem",
     }
 

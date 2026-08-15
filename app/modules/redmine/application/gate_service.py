@@ -71,6 +71,9 @@ class GateService:
         "acceptance_criteria": "Critérios de Aceite",
         "technical_evidence": "VT04 Evidências anexadas",
         "homologation_evidence": "Evidência de Homologação",
+        "deployment_evidence": "Evidência de Implantação",
+        "receipt_evidence": "Evidência de Recebimento",
+        "closing_evidence": "Parecer Fiscal",
     }
     _TRANSITION_GATES = {
         "triage": "G1",
@@ -79,6 +82,9 @@ class GateService:
         "send_to_validation": "G4",
         "technical_validate": "G5",
         "homologate": "G6",
+        "homologate_with_reservation": "G6",
+        "send_to_receipt": "G7",
+        "record_receipt": "G8",
     }
 
     def __init__(self, gates: dict[str, dict[str, object]] | None = None) -> None:

@@ -22,4 +22,8 @@ def test_institutional_actions_are_centrally_constrained() -> None:
     assert not policy.can(demandante, "technical_validate")
     assert not policy.can(executor, "homologate")
     assert not policy.can(homologador, "start_execution")
+    assert not policy.can(CurrentUser("Analista", DemoRole.ANALISTA), "technical_validate")
+    assert policy.can(homologador, "homologate_with_reservation")
+    assert policy.can(CurrentUser("Fiscal", DemoRole.FISCAL), "record_receipt")
+    assert not policy.can(executor, "record_receipt")
     assert policy.can(administrator, "administrative_configuration")

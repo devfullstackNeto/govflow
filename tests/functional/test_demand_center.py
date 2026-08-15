@@ -126,6 +126,17 @@ def test_demand_detail_displays_journals_and_redmine_link(monkeypatch) -> None:
 
 def test_demand_detail_exposes_only_actions_allowed_for_current_role(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
     client = TestClient(main.app)
     client.cookies.set("govflow_demo_role", "Analista CSTI")
 

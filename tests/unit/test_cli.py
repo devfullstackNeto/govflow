@@ -7,7 +7,7 @@ def test_version_command_displays_framework_version() -> None:
     result = CliRunner().invoke(app, ["version"])
 
     assert result.exit_code == 0
-    assert "GovFlow" in result.stdout
+    assert "GovFlow 0.9.0rc1" in result.stdout
 
 
 def test_info_command_displays_runtime_banner() -> None:

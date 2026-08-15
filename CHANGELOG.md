@@ -5,6 +5,30 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+## [0.9.0-rc1] - 2026-08-15
+
+### Added
+
+- Golden Path institucional real e idempotente, com issue controlada `[RC1-DEMO]`.
+- Dataset de seis demandas `[DEMO]` e procedimento seguro de preparação do piloto.
+- Matriz de rastreabilidade PDS RC1, relatório de validação e roteiro SEMA.
+- Gates G1-G8 e etapas pós-implantação até recebimento e encerramento.
+- Homologação com ressalva, com justificativa obrigatória.
+
+### Changed
+
+- Workflow piloto reconciliado em 42 transições únicas; cinco duplicidades históricas
+  de Triagem deixaram de ser contabilizadas como transições distintas.
+- Segregação entre Gestor, Executor, Validador, Homologador e Fiscal alinhada no backend
+  e no Redmine piloto.
+- Role Simulator restrito ao modo demo, cookie endurecido e redirecionamento validado.
+- Identificação de release alinhada em CLI, pacote, health check e Portal.
+
+### Limitations
+
+- EA real, identidade institucional, GitLab, DevSecOps e upload binário de evidências
+  permanecem fora da RC1.
+
 ### Product Experience V6
 
 - Design System V6, topbar com busca, navegação contextual e estados responsivos.

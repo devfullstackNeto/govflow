@@ -47,11 +47,13 @@ class ContainerDetector:
             check=True,
             timeout=10,
         )
-        return [
-            line.split("|", 1)[0]
-            for line in output.stdout.splitlines()
-            if "redmine" in line.lower()
-        ]
+        candidates: list[str] = []
+        for line in output.stdout.splitlines():
+            name, _, image = line.partition("|")
+            repository = image.rsplit("/", 1)[-1].split(":", 1)[0].lower()
+            if repository == "redmine" or repository.endswith("-redmine"):
+                candidates.append(name)
+        return candidates
 
     def _inspect(self, name: str) -> ContainerStatus:
         output = subprocess.run(

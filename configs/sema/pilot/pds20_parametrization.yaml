@@ -36,6 +36,8 @@ spec:
     Homologador: Homologador
     Fiscal: Fiscal
     Governança: Gerente
+  role_permissions:
+    Fiscal: [view_issues, edit_issues, add_issue_notes]
   fields:
     - {name: Gestor do Negócio, field_format: string}
     - {name: Público / Processo Afetado, field_format: text}
@@ -45,10 +47,15 @@ spec:
     - {name: Integrações, field_format: text}
     - {name: Modalidade de Execução, field_format: list, possible_values: [Interna, Fábrica, Contrato, Projeto]}
     - {name: Justificativa de Exceção, field_format: text}
+    - {name: Evidência de Implantação, field_format: text}
+    - {name: Evidência de Recebimento, field_format: text}
+    - {name: Parecer Fiscal, field_format: text}
+    - {name: Medição, field_format: string}
   workflow:
     Triagem e Atendimento: [[Nova, Em Triagem], [Nova, Em Complementação], [Nova, Cancelada], [Em Complementação, Em Triagem], [Em Complementação, Cancelada]]
     Analista Técnico: [[Em Triagem, Em Análise], [Em Triagem, Em Complementação], [Em Triagem, Duplicada], [Em Triagem, Cancelada], [Em Análise, Priorizada], [Em Análise, Em Complementação], [Em Análise, Suspensa], [Em Análise, Rejeitada], [Em Análise, Cancelada]]
-    Gerente: [[Priorizada, Planejada], [Priorizada, Suspensa], [Priorizada, Cancelada], [Planejada, Em Execução], [Planejada, Suspensa], [Planejada, Cancelada], [Implantada, Em Recebimento], [Implantada, Bloqueada], [Em Recebimento, Encerrada], [Em Recebimento, Bloqueada], [Encerrada, Em Triagem]]
-    Executor e Fábrica: [[Em Execução, Em Validação Técnica], [Em Execução, Em Correção], [Em Execução, Bloqueada], [Em Correção, Em Execução], [Em Correção, Em Validação Técnica], [Em Correção, Bloqueada], [Bloqueada, Em Execução]]
+    Gerente: [[Priorizada, Planejada], [Priorizada, Suspensa], [Priorizada, Cancelada], [Planejada, Suspensa], [Planejada, Cancelada], [Encerrada, Em Triagem]]
+    Executor e Fábrica: [[Planejada, Em Execução], [Em Execução, Em Validação Técnica], [Em Execução, Em Correção], [Em Execução, Bloqueada], [Em Correção, Em Execução], [Em Correção, Em Validação Técnica], [Em Correção, Bloqueada], [Bloqueada, Em Execução]]
     Validador Técnico: [[Em Validação Técnica, Em Homologação], [Em Validação Técnica, Em Correção], [Em Validação Técnica, Rejeitada], [Em Validação Técnica, Bloqueada]]
     Homologador: [[Em Homologação, Pronta para Implantação], [Em Homologação, Em Correção], [Em Homologação, Bloqueada], [Em Homologação, Rejeitada], [Pronta para Implantação, Implantada], [Pronta para Implantação, Bloqueada]]
+    Fiscal: [[Implantada, Em Recebimento], [Implantada, Bloqueada], [Em Recebimento, Encerrada], [Em Recebimento, Bloqueada]]

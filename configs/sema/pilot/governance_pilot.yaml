@@ -34,7 +34,7 @@ spec:
     Executor e Fábrica: [view_issues, edit_issues, add_issue_notes]
     Validador Técnico: [view_issues, edit_issues, add_issue_notes]
     Homologador: [view_issues, edit_issues, add_issue_notes]
-    Fiscal: [view_issues, add_issue_notes]
+    Fiscal: [view_issues, edit_issues, add_issue_notes]
   role_mapping:
     Gestor e Priorizador: Gerente
     Administrador: administrador-global

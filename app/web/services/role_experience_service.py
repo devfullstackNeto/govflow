@@ -172,8 +172,28 @@ class RoleExperienceService:
             ),
             "Em Homologação": (
                 ("homologate", "Aprovar homologação", "Liberar implantação", False),
-                ("reject", "Reprovar", "Registrar resultado negativo", True),
-                ("block", "Bloquear", "Impedir avanço", True),
+                (
+                    "homologate_with_reservation",
+                    "Aprovar com ressalva",
+                    "Liberar com observação registrada",
+                    True,
+                ),
+                (
+                    "reject_homologation",
+                    "Reprovar",
+                    "Registrar resultado negativo",
+                    True,
+                ),
+                ("block_homologation", "Bloquear", "Impedir avanço", True),
+            ),
+            "Pronta para Implantação": (
+                ("deploy", "Confirmar implantação", "Registrar entrada em produção", False),
+            ),
+            "Implantada": (
+                ("send_to_receipt", "Enviar para recebimento", "Iniciar conferência fiscal", True),
+            ),
+            "Em Recebimento": (
+                ("record_receipt", "Registrar recebimento", "Encerrar o ciclo", True),
             ),
             "Encerrada": (("reopen", "Reabrir demanda", "Retornar à triagem", True),),
         }
@@ -184,7 +204,13 @@ class RoleExperienceService:
                 label,
                 description,
                 requires_reason,
-                action in {"reject", "block"},
+                action
+                in {
+                    "reject",
+                    "reject_homologation",
+                    "block",
+                    "block_homologation",
+                },
             )
             for action, label, description, requires_reason in candidates.get(status, ())
             if authorization.can(user, action)
