@@ -1,0 +1,27 @@
+# Variáveis de ambiente
+.env
+.env.local
+
+# Ambiente virtual Python
+.venv/
+venv/
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Backups e arquivos locais
+.local-backups/
+backups/
+logs/
+
+# Node, se houver frontend
+node_modules/
+dist/
+build/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
