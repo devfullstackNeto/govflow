@@ -15,7 +15,13 @@ def test_contextual_help_is_reusable_on_primary_pages():
 def test_glossary_contains_required_institutional_terms():
     response = client.get("/glossary")
     assert response.status_code == 200
-    for term in ("Demanda", "Gate", "Validação Técnica", "RNF", "Enterprise Architect"):
+    for term in (
+        "Demanda",
+        "Gate",
+        "Validação Técnica",
+        "Requisito não funcional",
+        "Enterprise Architect",
+    ):
         assert term in response.text
 
 
@@ -23,7 +29,7 @@ def test_unknown_route_uses_friendly_error_page():
     response = client.get("/pagina-inexistente")
     assert response.status_code == 404
     assert "Página não encontrada" in response.text
-    assert "detail" not in response.text
+    assert '"detail"' not in response.text
 
 
 def test_wizard_explains_quality_without_arbitrary_score():

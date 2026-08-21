@@ -29,6 +29,7 @@ from app.modules.redmine.application.demand_tracker_resolver import (
     DemandTrackerNotFoundError,
     DemandTrackerResolver,
 )
+from app.modules.redmine.application.gate_service import GateBlockedError
 from app.modules.redmine.application.governed_operations_service import (
     GovernedOperationsService,
 )
@@ -54,6 +55,7 @@ from app.web.services.demand_wizard_service import DemandWizardService
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
 from app.web.services.product_experience_service import ProductExperienceService
+from app.web.services.project_center_service import ProjectCenterService
 from app.web.services.role_experience_service import RoleExperienceService
 
 BASE_DIR = Path(__file__).parent
@@ -64,8 +66,30 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 
 @app.exception_handler(StarletteHTTPException)
 def friendly_http_error(request: Request, error: StarletteHTTPException):
+    is_command = (
+        request.method == "POST"
+        and request.url.path.startswith("/demands/")
+        and request.url.path.endswith("/commands")
+    )
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": error.detail}, status_code=error.status_code)
+    if is_command:
+        error_codes = {
+            403: "forbidden",
+            404: "not_found",
+            409: "conflict",
+            422: "invalid_command",
+            503: "redmine_unavailable",
+        }
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": error_codes.get(error.status_code, "request_failed"),
+                "message": str(error.detail),
+                "details": [],
+            },
+            status_code=error.status_code,
+        )
     messages = {
         403: (
             "Acesso não permitido",
@@ -149,7 +173,9 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         else "demands"
         if path == "/demands"
         else "project"
-        if path.startswith("/projects/")
+        if path == "/projects" or path.startswith("/projects/")
+        else "traceability"
+        if path.startswith("/governance/traceability/")
         else "governance"
         if path.startswith("/governance")
         else "engineering"
@@ -227,6 +253,18 @@ def _current_user(request: Request) -> CurrentUser:
     except ValueError:
         role = DemoRole.VALIDADOR
     return CurrentUser("Usuário de demonstração", role)
+
+
+def _optional_query_id(value: str | None) -> int | None:
+    """Interpreta filtro ausente, vazio ou inválido como não selecionado."""
+
+    if value is None or not value.strip():
+        return None
+    try:
+        parsed = int(value)
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
 
 
 @app.post("/demands/{issue_id}/commands")
@@ -331,12 +369,44 @@ def update_demand(
             issue = command.transition(issue_id, user, action, reason).issue
         else:
             raise ValueError("Informe uma alteração ou uma transição institucional válida.")
+    except GateBlockedError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "gate_blocked",
+                "message": str(error),
+                "details": [
+                    requirement.message
+                    for requirement in error.evaluation.requirements
+                    if not requirement.passed
+                ],
+            },
+            status_code=409,
+        )
     except PermissionError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
-    except (RedmineIssueUpdateError, ValueError) as error:
-        detail = getattr(error, "user_message", str(error))
-        raise HTTPException(status_code=422, detail=detail) from error
-    return {"issue": issue.model_dump()}
+    except RedmineIssueUpdateError as error:
+        status_code = error.status_code or 503
+        raise HTTPException(status_code=status_code, detail=error.user_message) from error
+    except (httpx.HTTPError, KeyError, TypeError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível confirmar a ação no Redmine. Tente novamente.",
+        ) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    status_name = str(issue.status.get("name") or "Atualizado")
+    messages = {
+        "triage": "Demanda encaminhada para triagem.",
+        "analyze": "Demanda encaminhada para análise.",
+    }
+    return {
+        "ok": True,
+        "issue_id": issue.id,
+        "status": status_name,
+        "message": messages.get(action, "Ação registrada no Redmine."),
+        "issue": issue.model_dump(),
+    }
 
 
 @app.get("/glossary")
@@ -821,11 +891,11 @@ def ai_suggestions(
 def demands(
     request: Request,
     text: str | None = None,
-    project_id: int | None = None,
-    status_id: int | None = None,
-    tracker_id: int | None = None,
-    priority_id: int | None = None,
-    assigned_to_id: int | None = None,
+    project_id: str | None = None,
+    status_id: str | None = None,
+    tracker_id: str | None = None,
+    priority_id: str | None = None,
+    assigned_to_id: str | None = None,
     status: str | None = None,
     page: int = 1,
 ):
@@ -834,11 +904,11 @@ def demands(
         reader,
         DemandFilters(
             text=text,
-            project_id=project_id,
-            status_id=status_id,
-            tracker_id=tracker_id,
-            priority_id=priority_id,
-            assigned_to_id=assigned_to_id,
+            project_id=_optional_query_id(project_id),
+            status_id=_optional_query_id(status_id),
+            tracker_id=_optional_query_id(tracker_id),
+            priority_id=_optional_query_id(priority_id),
+            assigned_to_id=_optional_query_id(assigned_to_id),
             status=status if status in {"open", "closed"} else None,
             page=max(page, 1),
         ),
@@ -942,9 +1012,36 @@ def sema_project(request: Request, tab: str = "overview"):
     return _project_cockpit(request, "sema", tab)
 
 
+@app.get("/projects")
+def projects(request: Request, q: str | None = None):
+    reader, _, base_url = _services()
+    service = ProjectCenterService()
+    center = service.filter(service.catalog(reader, base_url), q)
+    return templates.TemplateResponse(
+        request=request,
+        name="projects.html",
+        context=_context(request, center=center, query=q or ""),
+    )
+
+
 @app.get("/projects/{project_id}")
 def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
-    return _project_cockpit(request, project_id, tab)
+    del tab
+    reader, _, base_url = _services()
+    try:
+        detail = ProjectCenterService().detail(reader, project_id, base_url)
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o projeto no Redmine.",
+        ) from None
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    return templates.TemplateResponse(
+        request=request,
+        name="project_detail.html",
+        context=_context(request, detail=detail),
+    )
 
 
 @app.get("/demo/sema")

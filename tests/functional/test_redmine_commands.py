@@ -51,6 +51,13 @@ def test_command_endpoint_returns_403_before_any_write_for_forbidden_role(monkey
     response = client.post("/demands/18/commands", data={"action": "technical_validate"})
 
     assert response.status_code == 403
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json() == {
+        "ok": False,
+        "error": "forbidden",
+        "message": "Demandante não possui permissão para technical_validate.",
+        "details": [],
+    }
     assert writer.calls == []
 
 
@@ -63,5 +70,34 @@ def test_comment_command_writes_then_returns_the_reread_issue(monkeypatch) -> No
     )
 
     assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert response.json()["issue_id"] == 18
+    assert response.json()["status"] == "Nova"
     assert response.json()["issue"]["subject"] == "Estado confirmado"
     assert writer.calls == [(18, {"notes": "Evidência analisada."})]
+
+
+def test_invalid_command_returns_json_instead_of_an_html_error_page(monkeypatch) -> None:
+    _configure(monkeypatch)
+
+    response = TestClient(main.app).post(
+        "/demands/18/commands",
+        data={"action": "unknown"},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json()["ok"] is False
+    assert response.json()["error"] == "invalid_command"
+    assert "<!doctype" not in response.text.lower()
+
+
+def test_action_script_handles_non_json_response_without_exposing_raw_html() -> None:
+    response = TestClient(main.app).get("/static/js/demand_actions.js")
+
+    assert response.status_code == 200
+    assert 'response.headers.get("content-type")' in response.text
+    assert "return await response.json()" in response.text
+    assert "if (!contentType.includes" in response.text
+    assert "Consulte o diagnóstico ou tente novamente" in response.text
+    assert "Unexpected token" not in response.text

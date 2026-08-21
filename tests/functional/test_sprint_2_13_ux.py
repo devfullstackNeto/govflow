@@ -52,12 +52,12 @@ def test_project_360_tabs_and_context_are_preserved_in_url() -> None:
     assert "Demandante" in team.text
 
 
-def test_generic_project_route_uses_same_cockpit() -> None:
-    response = TestClient(main.app).get("/projects/sema-governanca-desenvolvimento?tab=governance")
+def test_unknown_real_project_does_not_fall_back_to_demo_cockpit(monkeypatch) -> None:
+    monkeypatch.setattr(main, "_services", lambda: (None, None, None))
+    response = TestClient(main.app).get("/projects/inexistente")
 
-    assert response.status_code == 200
-    assert "Gates e pendências" in response.text
-    assert "Inconsistências" in response.text
+    assert response.status_code == 404
+    assert "Projeto 360º · ambiente demonstrativo" not in response.text
 
 
 def test_wizard_script_contains_progressive_validation_and_redmine_catalogs() -> None:

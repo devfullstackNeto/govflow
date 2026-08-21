@@ -45,7 +45,7 @@ def test_wizard_warns_when_demand_tracker_is_unavailable(monkeypatch) -> None:
     )
     response = TestClient(main.app).get("/demands/new")
 
-    assert "Tracker Demanda indisponível" in response.text
+    assert "tipo de registro Demanda está indisponível" in response.text
 
 
 def test_wizard_exposes_accessible_navigation_and_review_structure(monkeypatch) -> None:

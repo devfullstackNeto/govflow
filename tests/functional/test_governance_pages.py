@@ -14,7 +14,7 @@ def test_governance_dashboard_and_gate_filters() -> None:
 
     assert dashboard.status_code == 200
     assert "Painel de Governança" in dashboard.text
-    assert "Requisitos/RNFs com tarefa" in dashboard.text
+    assert "Requisitos e requisitos não funcionais com tarefa" in dashboard.text
     assert blocked.status_code == 200
     assert "Bloqueado" in blocked.text
     assert ">Liberado<" not in blocked.text
@@ -28,9 +28,19 @@ def test_inconsistency_filter_and_traceability_matrix() -> None:
     assert inconsistencies.status_code == 200
     assert "Requisito sem tarefa" in inconsistencies.text
     assert traceability.status_code == 200
-    assert "Cobertura de rastreabilidade" in traceability.text
+    assert "Cobertura" in traceability.text
     assert "80%" in traceability.text
     assert "REQ-SGLA-001" in traceability.text
+
+
+def test_traceability_without_requirements_uses_not_calculated_empty_state() -> None:
+    response = TestClient(app).get("/governance/traceability/DEM-SGLA-002")
+
+    assert response.status_code == 200
+    assert "Não calculada" in response.text
+    assert "Nenhum requisito foi vinculado ainda" in response.text
+    assert "0% de 0" not in response.text
+    assert "requisitos/RNFs" not in response.text
 
 
 def test_print_export_and_full_cycle_are_non_automatic() -> None:

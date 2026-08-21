@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "GovFlow: Web (Debug)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "app.cli",
+      "args": ["web"],
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}\\.env",
+      "env": {
+        "GOVFLOW_DEMO_MODE": "true"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}

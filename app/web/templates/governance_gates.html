@@ -2,6 +2,28 @@
 {% block breadcrumb %}Governança / Gates{% endblock %}
 {% block content %}
 <header class="page-header"><div><p class="eyebrow">Controle consultivo</p><h1>Gates de Governança</h1><p>O gate recomenda; a decisão e a transição permanecem humanas.</p></div></header>
+<section class="card workflow-help"><strong>Gates e Pendências</strong><p>Visão operacional das demandas bloqueadas ou aguardando decisão. A configuração administrativa G1–G8 está disponível somente para o perfil Administrador.</p></section>
 <nav class="card" aria-label="Filtros de gate"><a href="/governance/gates">Todos</a> · <a href="?state=Liberado">Liberados</a> · <a href="?state=Pendente">Pendentes</a> · <a href="?state=Bloqueado">Bloqueados</a> · <a href="?state=Requer%20decis%C3%A3o%20humana">Decisão humana</a></nav>
-<section class="card"><div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Gate</th><th>Estado</th><th>Pendências</th><th>Responsável</th><th>Ação necessária</th></tr></thead><tbody>{% for snapshot, gate in rows %}<tr><td>{{ snapshot.demand_key }}</td><td>{{ gate.name }}</td><td><span class="badge">{{ gate.state }}</span></td><td>{{ gate.pending|length }}</td><td>{{ gate.owner }}</td><td>{{ gate.required_action }}</td></tr>{% else %}<tr><td colspan="6">Nenhum gate corresponde ao filtro preservado na URL.</td></tr>{% endfor %}</tbody></table></div></section>
+{% set gate_codes = {'Validação Técnica': 'G5', 'Homologação': 'G6', 'Encerramento': 'G8'} %}
+{% set gate_titles = {'Validação Técnica': 'Pronta para homologação', 'Homologação': 'Pronta para produção', 'Encerramento': 'Pronta para encerramento'} %}
+{% set gate_purposes = {'Validação Técnica': 'Confirmar evidências técnicas e de homologação antes do aceite.', 'Homologação': 'Confirmar o aceite humano e a evidência necessária para produção.', 'Encerramento': 'Confirmar recebimento, parecer e evidências finais do ciclo.'} %}
+{% set gate_stages = {'Validação Técnica': 'Em Validação Técnica → Em Homologação', 'Homologação': 'Em Homologação → Pronta para Implantação', 'Encerramento': 'Em Recebimento → Encerrada'} %}
+{% set gate_requirements = {'Validação Técnica': ['Evidência técnica', 'Evidência de homologação'], 'Homologação': ['Evidência de implantação'], 'Encerramento': ['Evidência de recebimento', 'Parecer fiscal']} %}
+<section class="card"><div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Gate</th><th>Estado</th><th>Pendências</th><th>Responsável</th><th>Ação necessária</th></tr></thead><tbody>{% for snapshot, gate in rows %}<tr><td><a href="/governance/traceability/{{ snapshot.demand_key }}">{{ snapshot.demand_key }}</a></td><td><button type="button" class="gate-table-button" data-dialog-open="gate-{{ loop.index }}">{{ gate_codes[gate.name] }} — {{ gate_titles[gate.name] }}</button></td><td><span class="badge">{{ gate.state }}</span></td><td>{{ gate.pending|length }}</td><td>{{ gate.owner }}</td><td>{{ gate.required_action }}</td></tr>{% else %}<tr><td colspan="6">Nenhum gate corresponde ao filtro preservado na URL.</td></tr>{% endfor %}</tbody></table></div></section>
+{% for snapshot, gate in rows %}
+<dialog id="gate-{{ loop.index }}" class="admin-dialog gate-dialog" aria-labelledby="gate-{{ loop.index }}-title">
+  <div class="admin-dialog-shell">
+    <header><div><p class="eyebrow">Gate operacional · {{ snapshot.demand_key }}</p><h2 id="gate-{{ loop.index }}-title">{{ gate_codes[gate.name] }} — {{ gate_titles[gate.name] }}</h2><p>{{ gate_purposes[gate.name] }}</p></div><button type="button" class="icon-button" data-dialog-close aria-label="Fechar">×</button></header>
+    <div class="admin-dialog-body">
+      <div class="gate-dialog-grid">
+        <section class="gate-dialog-section"><h3>Contexto do Gate</h3><dl><dt>Código</dt><dd>{{ gate_codes[gate.name] }}</dd><dt>Etapa PDS</dt><dd>{{ gate_stages[gate.name] }}</dd><dt>Estado</dt><dd><span class="badge">{{ gate.state }}</span></dd><dt>Responsável</dt><dd>{{ gate.owner }}</dd></dl></section>
+        <section class="gate-dialog-section"><h3>Requisitos avaliados</h3><ul class="gate-requirements">{% for requirement in gate_requirements[gate.name] %}<li><strong class="{% if gate.state == 'Liberado' %}requirement-pass{% else %}requirement-pending{% endif %}">{% if gate.state == 'Liberado' %}✓ Atendido{% else %}○ Não confirmado{% endif %}</strong> {{ requirement }}</li>{% endfor %}</ul><small>O estado individual só é afirmado quando confirmado pelos dados disponíveis.</small></section>
+        <section class="gate-dialog-section"><h3>Pendências</h3>{% if gate.pending %}<ul>{% for pending in gate.pending %}<li><strong>{{ pending.kind }}</strong> — {{ pending.description }}</li>{% endfor %}</ul>{% else %}<p>Nenhuma pendência detalhada foi retornada para este gate.</p>{% endif %}</section>
+        <section class="gate-dialog-section"><h3>Demandas relacionadas</h3><p><a href="/governance/traceability/{{ snapshot.demand_key }}">{{ snapshot.demand_key }} — abrir rastreabilidade</a></p><p>{{ snapshot.subject }}</p></section>
+      </div>
+    </div>
+    <footer><button type="button" class="button button-secondary" data-dialog-close>Fechar</button></footer>
+  </div>
+</dialog>
+{% endfor %}
 {% endblock %}

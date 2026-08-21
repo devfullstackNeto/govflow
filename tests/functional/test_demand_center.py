@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -62,6 +63,46 @@ def test_demand_center_lists_first_page_without_filters(monkeypatch) -> None:
     assert reader.kwargs["offset"] == 0
     assert reader.kwargs["project_id"] is None
     assert reader.kwargs["status_id"] is None
+
+
+@pytest.mark.parametrize(
+    ("query", "project_id", "status_id"),
+    [
+        ("project_id=3", 3, None),
+        ("status_id=2", None, 2),
+        ("project_id=3&status_id=2", 3, 2),
+    ],
+)
+def test_demand_center_accepts_independent_project_and_status_filters(
+    monkeypatch,
+    query: str,
+    project_id: int | None,
+    status_id: int | None,
+) -> None:
+    reader = Reader()
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+
+    response = TestClient(main.app).get(f"/demands?{query}")
+
+    assert response.status_code == 200
+    assert reader.kwargs["project_id"] == project_id
+    assert reader.kwargs["status_id"] == status_id
+
+
+@pytest.mark.parametrize("query", ["tracker_id=", "priority_id=", "assigned_to_id="])
+def test_demand_center_treats_empty_optional_ids_as_no_filter(
+    monkeypatch,
+    query: str,
+) -> None:
+    reader = Reader()
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+
+    response = TestClient(main.app).get(f"/demands?{query}")
+
+    assert response.status_code == 200
+    assert reader.kwargs["tracker_id"] is None
+    assert reader.kwargs["priority_id"] is None
+    assert reader.kwargs["assigned_to_id"] is None
 
 
 def test_demand_center_lists_real_fields_and_combined_filters(monkeypatch) -> None:
@@ -153,7 +194,7 @@ def test_demand_detail_shows_journal_limitation_when_not_returned(monkeypatch) -
     response = TestClient(main.app).get("/demands/9")
 
     assert response.status_code == 200
-    assert "O Redmine não retornou journals" in response.text
+    assert "O Redmine não retornou eventos de histórico" in response.text
 
 
 def test_demand_detail_handles_not_found_and_redmine_unavailable(monkeypatch) -> None:

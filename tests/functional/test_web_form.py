@@ -47,8 +47,8 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert "Demanda criada com sucesso" in response.text
-    assert "Issue #9" in response.text
+    assert "criada e registrada com sucesso no Redmine" in response.text
+    assert "Demanda #9" in response.text
     assert "PDS" in response.text
     assert "Demanda" in response.text
     assert "Normal" in response.text

@@ -5,6 +5,18 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+### RC1 — Polimento pós-homologação
+
+- Central de Projetos read-only baseada no catálogo real visível em
+  `/projects.json`, com busca explícita e Projeto 360 por identificador.
+- Projeto piloto preservado como demonstração sem limitar ou substituir o catálogo
+  retornado pelo Redmine.
+- Rastreabilidade reformulada com cobertura não calculada quando não existem
+  requisitos, cadeia explicativa e estados vazios institucionais.
+- Navegação recomposta por perfil e simulador de papéis movido para o menu do
+  usuário, sem alterar as autorizações homologadas.
+- Linguagem institucional refinada nas áreas comuns do Portal.
+
 ## [0.9.0-rc1] - 2026-08-15
 
 ### Added

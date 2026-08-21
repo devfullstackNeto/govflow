@@ -29,8 +29,8 @@
     <label>Status
       <select name="status_id"><option value="">Todos os status</option>{% for item in center.statuses %}<option value="{{ item.id }}"{% if center.filters.status_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
     </label>
-    <label>Tracker
-      <select name="tracker_id"><option value="">Todos os trackers</option>{% for item in center.trackers %}<option value="{{ item.id }}"{% if center.filters.tracker_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+    <label>Tipo de registro
+      <select name="tracker_id"><option value="">Todos os tipos</option>{% for item in center.trackers %}<option value="{{ item.id }}"{% if center.filters.tracker_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
     </label>
     <label>Prioridade
       <select name="priority_id"><option value="">Todas as prioridades</option>{% for item in center.priorities %}<option value="{{ item.id }}"{% if center.filters.priority_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>

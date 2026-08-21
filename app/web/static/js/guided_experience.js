@@ -1,8 +1,8 @@
 (() => {
   const drawer = document.querySelector("#page-help-drawer");
-  const open = document.querySelector("[data-help-open]");
+  const openers = [...document.querySelectorAll("[data-help-open]")];
   const closers = [...document.querySelectorAll("[data-help-close]")];
-  if (!drawer || !open) return;
+  if (!drawer || !openers.length) return;
   let previousFocus;
   const focusables = () => [...drawer.querySelectorAll("a,button")];
   function show() {
@@ -18,7 +18,7 @@
     document.body.classList.remove("help-open");
     previousFocus?.focus();
   }
-  open.addEventListener("click", show);
+  openers.forEach((item) => item.addEventListener("click", show));
   closers.forEach((item) => item.addEventListener("click", hide));
   document.addEventListener("keydown", (event) => {
     if (drawer.hidden) return;

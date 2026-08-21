@@ -51,7 +51,7 @@ def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert "Issue #77" in response.text
+    assert "Demanda #77" in response.text
     assert "http://redmine/issues/77" in response.text
     assert "Registrar nova demanda" in response.text
     assert "## Necessidade" in response.text

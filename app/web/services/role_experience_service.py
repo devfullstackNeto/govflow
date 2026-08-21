@@ -14,8 +14,12 @@ class RoleExperience:
     primary_action_label: str
     primary_action_url: str
     can_create_demand: bool
+    show_my_work: bool
+    demands_label: str
+    show_projects: bool
     show_governance: bool
     show_engineering: bool
+    show_process: bool
     show_admin: bool
     focus_statuses: tuple[str, ...]
 
@@ -120,13 +124,26 @@ class RoleExperienceService:
             primary_action_label=action_label,
             primary_action_url=action_url,
             can_create_demand=authorization.can(user, "create_demand"),
-            show_governance=authorization.can(user, "view_governance"),
+            show_my_work=user.role is not DemoRole.DEMANDANTE,
+            demands_label="Minhas Demandas"
+            if user.role is DemoRole.DEMANDANTE
+            else "Demandas",
+            show_projects=user.role is not DemoRole.DEMANDANTE,
+            show_governance=user.role is DemoRole.ANALISTA
+            or authorization.can(user, "view_governance"),
             show_engineering=user.role
             in {
                 DemoRole.ANALISTA,
                 DemoRole.EXECUTOR,
                 DemoRole.VALIDADOR,
                 DemoRole.GOVERNANCA,
+                DemoRole.ADMINISTRADOR,
+            },
+            show_process=user.role
+            in {
+                DemoRole.ANALISTA,
+                DemoRole.HOMOLOGADOR,
+                DemoRole.FISCAL,
                 DemoRole.ADMINISTRADOR,
             },
             show_admin=authorization.can(user, "admin"),

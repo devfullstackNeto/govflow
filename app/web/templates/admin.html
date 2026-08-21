@@ -1,6 +1,88 @@
-{% extends "base.html" %}{% block breadcrumb %}Administração{% endblock %}{% block content %}
-<header class="v6-page-header"><div><p class="eyebrow">Sistema</p><h1>Administração</h1><p>Configuração e diagnóstico apresentados em linguagem operacional.</p></div><a class="button button-secondary" href="/environment">Ver diagnóstico</a></header>
+{% extends "base.html" %}
+{% block breadcrumb %}Administração{% endblock %}
+{% block content %}
+<header class="v6-page-header"><div><p class="eyebrow">Sistema</p><h1>Administração</h1><p>Catálogos, workflow e gates institucionais em visão somente leitura.</p></div><a class="button button-secondary" href="/environment">Ver diagnóstico</a></header>
 <nav class="admin-tabs" aria-label="Seções administrativas"><a aria-current="page" href="#integrations">Integrações</a><a href="#roles">Papéis</a><a href="#catalogs">Catálogos</a><a href="#workflow">Workflow</a><a href="#gates">Gates</a><a href="/environment">Diagnóstico</a><a href="#configuration">Configuração</a></nav>
 <section id="integrations" class="card"><header class="section-heading"><div><p class="eyebrow">Integrações</p><h2>Redmine</h2></div><span class="badge">{{ 'Conectado' if status.running else 'Indisponível' }}</span></header><dl><dt>Docker</dt><dd>{{ status.docker }}</dd><dt>Container</dt><dd>{{ status.container or 'Não identificado' }}</dd><dt>Aplicação</dt><dd>{{ status.rails }}</dd><dt>Dependências</dt><dd>{{ status.bundle }}</dd></dl></section>
-<section id="configuration" class="card declarative-summary"><header><div><p class="eyebrow">Configuração declarativa</p><h2>PDS 2.0</h2><p>Visão consolidada da parametrização institucional validada.</p></div><a href="/environment">Ver diagnóstico</a></header><div><span><strong>12/12</strong> Macroestados</span><span><strong>7/7</strong> Estados auxiliares</span><span><strong>8/8</strong> Gates</span><span><strong>42</strong> Transições únicas</span></div><small>Os arquivos YAML permanecem internos e não são exibidos nesta visão.</small></section>
+<section class="detail-grid admin-overview" aria-label="Visões administrativas">
+  <article id="roles" class="card"><p class="eyebrow">Papéis</p><h2>RBAC institucional</h2><p>Permissões de interface e backend permanecem alinhadas aos nove perfis da RC1.</p></article>
+  <a id="catalogs" class="card admin-entry" href="#catalogs" data-dialog-open="admin-catalogs"><p class="eyebrow">Catálogos</p><h2>19 estados PDS</h2><p>12 macroestados, 7 auxiliares e demais catálogos institucionais.</p></a>
+  <a id="workflow" class="card admin-entry" href="#workflow" data-dialog-open="admin-workflow"><p class="eyebrow">Workflow institucional</p><h2>42 transições únicas</h2><p>Estados e transições que representam o PDS 2.0 no Redmine.</p></a>
+  <a id="gates" class="card admin-entry" href="#gates" data-dialog-open="admin-gates"><p class="eyebrow">Configuração dos Gates</p><h2>8 gates</h2><p>Definição administrativa G1–G8, distinta da operação diária.</p></a>
+</section>
+<section class="card workflow-help" aria-labelledby="workflow-help-title"><p class="eyebrow">Ajuda contextual</p><h2 id="workflow-help-title">Workflow institucional</h2><p>Configuração dos estados e transições que representam o PDS 2.0 no Redmine.</p><p><strong>12 macroestados</strong> representam o fluxo principal; <strong>7 estados auxiliares</strong> tratam retornos e exceções; <strong>42 transições</strong> definem os movimentos permitidos por papel; os <strong>mapeamentos</strong> vinculam os papéis do GovFlow aos papéis do Redmine.</p></section>
+<section id="configuration" class="card declarative-summary"><header><div><p class="eyebrow">Configuração declarativa</p><h2>PDS 2.0</h2><p>Visão consolidada da parametrização institucional validada.</p></div><a href="/environment">Ver diagnóstico</a></header><div><span><strong>12/12</strong> Macroestados</span><span><strong>7/7</strong> Estados auxiliares</span><span><strong>8/8</strong> Gates</span><span><strong>42</strong> Transições únicas</span></div><small>Visão somente leitura. A configuração declarativa permanece como fonte controlada.</small></section>
+
+<dialog id="admin-catalogs" class="admin-dialog" aria-labelledby="admin-catalogs-title"><div class="admin-dialog-shell">
+  <header><div><p class="eyebrow">Catálogos · Somente leitura</p><h2 id="admin-catalogs-title">Catálogos institucionais do PDS</h2><p>Elementos declarados e catálogos consultados pelo GovFlow.</p></div><button type="button" class="icon-button" data-dialog-close aria-label="Fechar">×</button></header>
+  <div class="admin-dialog-body">
+    <section class="catalog-section"><h3>12 macroestados PDS</h3><div class="catalog-chips"><span>Nova</span><span>Em Triagem</span><span>Em Análise</span><span>Priorizada</span><span>Planejada</span><span>Em Execução</span><span>Em Validação Técnica</span><span>Em Homologação</span><span>Pronta para Implantação</span><span>Implantada</span><span>Em Recebimento</span><span>Encerrada</span></div></section>
+    <section class="catalog-section"><h3>7 estados auxiliares</h3><div class="catalog-chips"><span>Em Complementação</span><span>Em Correção</span><span>Bloqueada</span><span>Suspensa</span><span>Rejeitada</span><span>Cancelada</span><span>Duplicada</span></div></section>
+    <section class="catalog-section"><h3>Trackers</h3><div class="catalog-chips"><span>Demanda</span><span>Requisito</span><span>História de Usuário</span><span>Tarefa</span><span>Defeito</span></div></section>
+    <section class="catalog-section"><h3>Papéis institucionais</h3><div class="catalog-chips"><span>Demandante</span><span>Gestor do Negócio</span><span>Analista CSTI</span><span>Executor / Fábrica</span><span>Validador Técnico</span><span>Homologador</span><span>Fiscal</span><span>Governança</span><span>Administrador</span></div></section>
+    <section class="catalog-section"><h3>Campos institucionais</h3><div class="catalog-chips"><span>Gestor do Negócio</span><span>Público / Processo Afetado</span><span>Obrigação Legal</span><span>Risco</span><span>Dados Pessoais</span><span>Integrações</span><span>Modalidade de Execução</span><span>Justificativa de Exceção</span><span>Evidência de Implantação</span><span>Evidência de Recebimento</span><span>Parecer Fiscal</span><span>Medição</span></div></section>
+    <section class="catalog-section"><h3>Prioridades e projetos</h3><p>As prioridades vêm do catálogo global do Redmine e os projetos correspondem ao catálogo visível para o usuário atual. Esses valores não são duplicados nesta configuração.</p><p><a href="/projects">Abrir catálogo real de projetos</a></p></section>
+  </div><footer><button type="button" class="button button-secondary" data-dialog-close>Fechar</button></footer>
+</div></dialog>
+
+<dialog id="admin-workflow" class="admin-dialog" aria-labelledby="admin-workflow-title"><div class="admin-dialog-shell">
+  <header><div><p class="eyebrow">Workflow · Somente leitura</p><h2 id="admin-workflow-title">Workflow institucional — PDS 2.0</h2><p>Fluxo principal, retornos e exceções autorizados por papel.</p></div><button type="button" class="icon-button" data-dialog-close aria-label="Fechar">×</button></header>
+  <div class="admin-dialog-body">
+    <div class="trace-flow" aria-label="Fluxo principal"><span>Nova</span><b>→</b><span>Triagem</span><b>→</b><span>Análise</span><b>→</b><span>Priorização</span><b>→</b><span>Planejamento</span><b>→</b><span>Execução</span><b>→</b><span>Validação</span><b>→</b><span>Homologação</span><b>→</b><span>Implantação</span><b>→</b><span>Recebimento</span><b>→</b><span>Encerramento</span></div>
+    <p class="workflow-help"><strong>Estados auxiliares:</strong> Em Complementação, Em Correção, Bloqueada, Suspensa, Rejeitada, Cancelada e Duplicada.</p>
+    <form class="workflow-filter-grid" data-workflow-filters><label>Buscar<input name="query" type="search" placeholder="Origem, destino ou papel"></label><label>Origem<select name="origin"><option value="">Todas</option>{% for value in ['Nova','Em Complementação','Em Triagem','Em Análise','Priorizada','Planejada','Encerrada','Em Execução','Em Correção','Bloqueada','Em Validação Técnica','Em Homologação','Pronta para Implantação','Implantada','Em Recebimento'] %}<option>{{ value }}</option>{% endfor %}</select></label><label>Papel<select name="role"><option value="">Todos</option>{% for value in ['Triagem e Atendimento','Analista Técnico','Gerente','Executor e Fábrica','Validador Técnico','Homologador','Fiscal'] %}<option>{{ value }}</option>{% endfor %}</select></label><label>Gate<select name="gate"><option value="">Todos</option>{% for value in ['G1','G2','G3','G4','G5','G6','G7','G8'] %}<option>{{ value }}</option>{% endfor %}</select></label><button class="button button-secondary" type="reset">Limpar</button></form>
+    <div class="table-scroll"><table data-workflow-table><thead><tr><th>Origem</th><th>Destino</th><th>Papel autorizado</th><th>Gate</th></tr></thead><tbody>
+      <tr data-origin="Nova" data-role="Triagem e Atendimento" data-gate="G1"><td>Nova</td><td>Em Triagem</td><td>Triagem e Atendimento</td><td>G1</td></tr>
+      <tr data-origin="Nova" data-role="Triagem e Atendimento" data-gate=""><td>Nova</td><td>Em Complementação</td><td>Triagem e Atendimento</td><td>—</td></tr>
+      <tr data-origin="Nova" data-role="Triagem e Atendimento" data-gate=""><td>Nova</td><td>Cancelada</td><td>Triagem e Atendimento</td><td>—</td></tr>
+      <tr data-origin="Em Complementação" data-role="Triagem e Atendimento" data-gate="G1"><td>Em Complementação</td><td>Em Triagem</td><td>Triagem e Atendimento</td><td>G1</td></tr>
+      <tr data-origin="Em Complementação" data-role="Triagem e Atendimento" data-gate=""><td>Em Complementação</td><td>Cancelada</td><td>Triagem e Atendimento</td><td>—</td></tr>
+      <tr data-origin="Em Triagem" data-role="Analista Técnico" data-gate="G1"><td>Em Triagem</td><td>Em Análise</td><td>Analista Técnico</td><td>G1</td></tr>
+      <tr data-origin="Em Triagem" data-role="Analista Técnico" data-gate=""><td>Em Triagem</td><td>Em Complementação</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Triagem" data-role="Analista Técnico" data-gate=""><td>Em Triagem</td><td>Duplicada</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Triagem" data-role="Analista Técnico" data-gate=""><td>Em Triagem</td><td>Cancelada</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Análise" data-role="Analista Técnico" data-gate="G2"><td>Em Análise</td><td>Priorizada</td><td>Analista Técnico</td><td>G2</td></tr>
+      <tr data-origin="Em Análise" data-role="Analista Técnico" data-gate=""><td>Em Análise</td><td>Em Complementação</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Análise" data-role="Analista Técnico" data-gate=""><td>Em Análise</td><td>Suspensa</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Análise" data-role="Analista Técnico" data-gate=""><td>Em Análise</td><td>Rejeitada</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Análise" data-role="Analista Técnico" data-gate=""><td>Em Análise</td><td>Cancelada</td><td>Analista Técnico</td><td>—</td></tr>
+      <tr data-origin="Priorizada" data-role="Gerente" data-gate=""><td>Priorizada</td><td>Planejada</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Priorizada" data-role="Gerente" data-gate=""><td>Priorizada</td><td>Suspensa</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Priorizada" data-role="Gerente" data-gate=""><td>Priorizada</td><td>Cancelada</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Planejada" data-role="Gerente" data-gate=""><td>Planejada</td><td>Suspensa</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Planejada" data-role="Gerente" data-gate=""><td>Planejada</td><td>Cancelada</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Encerrada" data-role="Gerente" data-gate=""><td>Encerrada</td><td>Em Triagem</td><td>Gerente</td><td>—</td></tr>
+      <tr data-origin="Planejada" data-role="Executor e Fábrica" data-gate="G3"><td>Planejada</td><td>Em Execução</td><td>Executor e Fábrica</td><td>G3</td></tr>
+      <tr data-origin="Em Execução" data-role="Executor e Fábrica" data-gate="G4"><td>Em Execução</td><td>Em Validação Técnica</td><td>Executor e Fábrica</td><td>G4</td></tr>
+      <tr data-origin="Em Execução" data-role="Executor e Fábrica" data-gate=""><td>Em Execução</td><td>Em Correção</td><td>Executor e Fábrica</td><td>—</td></tr>
+      <tr data-origin="Em Execução" data-role="Executor e Fábrica" data-gate=""><td>Em Execução</td><td>Bloqueada</td><td>Executor e Fábrica</td><td>—</td></tr>
+      <tr data-origin="Em Correção" data-role="Executor e Fábrica" data-gate=""><td>Em Correção</td><td>Em Execução</td><td>Executor e Fábrica</td><td>—</td></tr>
+      <tr data-origin="Em Correção" data-role="Executor e Fábrica" data-gate="G4"><td>Em Correção</td><td>Em Validação Técnica</td><td>Executor e Fábrica</td><td>G4</td></tr>
+      <tr data-origin="Em Correção" data-role="Executor e Fábrica" data-gate=""><td>Em Correção</td><td>Bloqueada</td><td>Executor e Fábrica</td><td>—</td></tr>
+      <tr data-origin="Bloqueada" data-role="Executor e Fábrica" data-gate=""><td>Bloqueada</td><td>Em Execução</td><td>Executor e Fábrica</td><td>—</td></tr>
+      <tr data-origin="Em Validação Técnica" data-role="Validador Técnico" data-gate="G5"><td>Em Validação Técnica</td><td>Em Homologação</td><td>Validador Técnico</td><td>G5</td></tr>
+      <tr data-origin="Em Validação Técnica" data-role="Validador Técnico" data-gate=""><td>Em Validação Técnica</td><td>Em Correção</td><td>Validador Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Validação Técnica" data-role="Validador Técnico" data-gate=""><td>Em Validação Técnica</td><td>Rejeitada</td><td>Validador Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Validação Técnica" data-role="Validador Técnico" data-gate=""><td>Em Validação Técnica</td><td>Bloqueada</td><td>Validador Técnico</td><td>—</td></tr>
+      <tr data-origin="Em Homologação" data-role="Homologador" data-gate="G6"><td>Em Homologação</td><td>Pronta para Implantação</td><td>Homologador</td><td>G6</td></tr>
+      <tr data-origin="Em Homologação" data-role="Homologador" data-gate=""><td>Em Homologação</td><td>Em Correção</td><td>Homologador</td><td>—</td></tr>
+      <tr data-origin="Em Homologação" data-role="Homologador" data-gate=""><td>Em Homologação</td><td>Bloqueada</td><td>Homologador</td><td>—</td></tr>
+      <tr data-origin="Em Homologação" data-role="Homologador" data-gate=""><td>Em Homologação</td><td>Rejeitada</td><td>Homologador</td><td>—</td></tr>
+      <tr data-origin="Pronta para Implantação" data-role="Homologador" data-gate=""><td>Pronta para Implantação</td><td>Implantada</td><td>Homologador</td><td>—</td></tr>
+      <tr data-origin="Pronta para Implantação" data-role="Homologador" data-gate=""><td>Pronta para Implantação</td><td>Bloqueada</td><td>Homologador</td><td>—</td></tr>
+      <tr data-origin="Implantada" data-role="Fiscal" data-gate="G7"><td>Implantada</td><td>Em Recebimento</td><td>Fiscal</td><td>G7</td></tr>
+      <tr data-origin="Implantada" data-role="Fiscal" data-gate=""><td>Implantada</td><td>Bloqueada</td><td>Fiscal</td><td>—</td></tr>
+      <tr data-origin="Em Recebimento" data-role="Fiscal" data-gate="G8"><td>Em Recebimento</td><td>Encerrada</td><td>Fiscal</td><td>G8</td></tr>
+      <tr data-origin="Em Recebimento" data-role="Fiscal" data-gate=""><td>Em Recebimento</td><td>Bloqueada</td><td>Fiscal</td><td>—</td></tr>
+    </tbody></table></div>
+  </div><footer><span class="badge">42 transições únicas</span><button type="button" class="button button-secondary" data-dialog-close>Fechar</button></footer>
+</div></dialog>
+
+<dialog id="admin-gates" class="admin-dialog" aria-labelledby="admin-gates-title"><div class="admin-dialog-shell">
+  <header><div><p class="eyebrow">Regras administrativas · Somente leitura</p><h2 id="admin-gates-title">Configuração dos Gates do PDS</h2><p>Definição institucional G1–G8. Para demandas bloqueadas, utilize Gates e Pendências.</p></div><button type="button" class="icon-button" data-dialog-close aria-label="Fechar">×</button></header>
+  <div class="admin-dialog-body"><p class="workflow-help"><strong>Configuração dos Gates</strong> define as regras. <a href="/governance/gates">Gates e Pendências</a> apresenta a operação diária e as demandas relacionadas.</p><div class="gate-config-grid">
+    {% set gates = [('G1','Pronta para análise','Garante contexto mínimo antes da análise.','Descrição; Área solicitante','Nova / Complementação → Triagem'),('G2','Pronta para priorização','Garante classificação e escopo para decisão.','Prioridade; Urgência; Escopo','Em Análise → Priorizada'),('G3','Pronta para execução','Garante planejamento mínimo da execução.','Responsável; Critérios de aceite','Planejada → Em Execução'),('G4','Pronta para testes','Garante evidência da implementação.','Evidência de implementação','Execução / Correção → Validação'),('G5','Pronta para homologação','Garante validação técnica e evidência funcional.','Evidência técnica; Evidência de homologação','Validação → Homologação'),('G6','Pronta para produção','Garante evidência para implantação.','Evidência de implantação','Homologação → Implantação'),('G7','Pronta para recebimento','Garante evidência da entrega implantada.','Evidência de recebimento','Implantada → Recebimento'),('G8','Pronta para encerramento','Garante parecer e fechamento institucional.','Parecer fiscal','Recebimento → Encerrada')] %}
+    {% for code, name, purpose, requirements, transition in gates %}<article class="gate-config-card"><header class="section-heading"><div><p class="eyebrow">{{ code }}</p><h3>{{ name }}</h3></div><span class="badge">Configurado</span></header><p>{{ purpose }}</p><dl><dt>Critérios</dt><dd>{{ requirements }}</dd><dt>Transição</dt><dd>{{ transition }}</dd><dt>Quantidade</dt><dd>{{ requirements.split(';')|length }} requisito(s)</dd><dt>Origem</dt><dd>Configuração declarativa PDS</dd></dl></article>{% endfor %}
+  </div></div><footer><button type="button" class="button button-secondary" data-dialog-close>Fechar</button></footer>
+</div></dialog>
 {% endblock %}

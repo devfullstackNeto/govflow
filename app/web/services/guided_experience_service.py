@@ -20,7 +20,7 @@ GLOSSARY = {
     "Tarefa": "Unidade de trabalho executável derivada de uma demanda.",
     "Backlog": "Conjunto ordenado de itens ainda não concluídos.",
     "Sprint": "Período de planejamento e execução de um conjunto de itens.",
-    "Tracker": "Tipo de item utilizado pelo Redmine para classificar registros.",
+    "Tipo de registro": "Classifica uma demanda ou outro registro do processo.",
     "Workflow": "Sequência institucional de estados e responsabilidades.",
     "Gate": "Ponto de decisão que exige critérios e decisão humana.",
     "Checklist": "Lista verificável de critérios obrigatórios ou recomendados.",
@@ -30,7 +30,9 @@ GLOSSARY = {
     "Evidência": "Registro que sustenta uma necessidade, execução ou decisão.",
     "Requisito": "Condição ou capacidade necessária para atender a demanda.",
     "Requisito Funcional": "Comportamento que a solução deve oferecer.",
-    "RNF": "Requisito não funcional, como segurança, desempenho ou disponibilidade.",
+    "Requisito não funcional": (
+        "Condição de qualidade, como segurança, desempenho ou disponibilidade."
+    ),
     "Caso de Uso": "Descrição da interação entre um ator e a solução.",
     "Regra de Negócio": "Regra institucional que condiciona decisões ou comportamento.",
     "Rastreabilidade": "Relação verificável entre demanda, requisitos, tarefas e evidências.",
@@ -76,7 +78,7 @@ GUIDES = {
             "Confira status, prioridade e responsável.",
             "Abra o detalhe para atuar.",
         ),
-        ("Demanda", "Tracker", "Workflow"),
+        ("Demanda", "Tipo de registro", "Workflow"),
     ),
     "new_demand": _guide(
         "Assistente de Demanda",
@@ -122,7 +124,22 @@ GUIDES = {
             "Confira pacote e artefatos.",
             "Diferencie provider demo de EA real.",
         ),
-        ("Enterprise Architect", "Caso de Uso", "Regra de Negócio", "RNF"),
+        (
+            "Enterprise Architect",
+            "Caso de Uso",
+            "Regra de Negócio",
+            "Requisito não funcional",
+        ),
+    ),
+    "traceability": _guide(
+        "Rastreabilidade",
+        "Mostra como a necessidade se conecta aos requisitos, tarefas, evidências e entregas.",
+        (
+            "Confira o resumo de vínculos.",
+            "Percorra a cadeia da demanda até a entrega.",
+            "Use a matriz para identificar relações pendentes.",
+        ),
+        ("Rastreabilidade", "Requisito", "Tarefa", "Evidência"),
     ),
     "admin": _guide(
         "Administração",
@@ -132,7 +149,7 @@ GUIDES = {
             "Avalie impacto antes de configurar.",
             "Restrinja alterações a administradores.",
         ),
-        ("Tracker", "Workflow", "Enterprise Architect"),
+        ("Tipo de registro", "Workflow", "Enterprise Architect"),
     ),
 }
 

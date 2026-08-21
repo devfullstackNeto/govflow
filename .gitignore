@@ -32,7 +32,9 @@ build/
 # IDE
 # ==========================
 .idea/
-.vscode/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
 
 # ==========================
 # GovFlow
