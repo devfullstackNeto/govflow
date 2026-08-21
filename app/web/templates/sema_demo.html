@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Demonstração / Ciclo Completo{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Golden Path institucional</p><h1>Demonstração GovFlow — Ciclo Completo</h1><p>Guia de navegação; nenhuma ação destrutiva é executada nesta página.</p></div><span class="badge">Dados fictícios</span></header>
+<section class="card"><h2>Roteiro</h2><ol class="journal-timeline"><li><a href="/">Dashboard</a></li><li><a href="/projects/sema">Projeto SEMA</a></li><li><a href="/demands/new">Nova Demanda</a></li><li><a href="/demands?text=DEM-SGLA-001">Demanda principal</a></li><li><a href="/demands?status=open">Backlog / Agile no Redmine</a></li><li><a href="/demands?text=DEM-SGLA-001">Validação e Homologação</a></li><li><a href="/engineering">Engenharia e rastreabilidade</a></li><li><a href="/demo/workflow">Histórico e encerramento</a></li><li><a href="/environment">Health check</a></li></ol></section>
+<section class="card"><h2>Estado esperado</h2><p>Projeto: {{ spec.project.name }}</p><p>Sprint: {{ spec.version.name }}</p><p>Demanda principal: DEM-SGLA-001 · Encerrada · checklist técnico completo · homologação concluída.</p><p>Enterprise Architect: <strong>Provider de demonstração</strong>. EA real: <strong>Não configurado</strong>.</p></section>
+{% endblock %}

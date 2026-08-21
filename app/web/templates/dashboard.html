@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/dashboard.css">{% endblock %}
+{% block breadcrumb %}Visão Executiva{% endblock %}
+{% block content %}
+<span class="sr-only">Visão Executiva</span>
+{% set attention = namespace(value=0) %}{% for state in role_experience.focus_statuses %}{% set attention.value = attention.value + dashboard.charts.status.get(state, 0) %}{% endfor %}
+<header class="executive-header v6-page-header">
+  <div><p class="eyebrow">Central de decisão</p><h1>Bom dia, {{ current_user.name.split(' ')[0] }}.</h1><p>{{ role_experience.attention_label }}: <strong>{{ attention.value if not dashboard.error else 'Indisponível' }}</strong>.</p><small>Dados atualizados em {{ dashboard.updated_at }}</small></div>
+  <div class="header-actions"><a class="button button-secondary" href="/">Atualizar</a><a class="button" href="{{ role_experience.primary_action_url }}">{{ role_experience.primary_action_label }}</a></div>
+</header>
+{% if dashboard.error %}<section class="interface-state state-error" role="alert"><strong>Redmine indisponível</strong><p>{{ dashboard.error }}</p><a href="/environment">Ver diagnóstico</a></section>{% endif %}
+
+<section class="decision-metrics" aria-label="Indicadores essenciais">
+  {% for label,value,url,tone in [
+    ('Precisa da minha ação', attention.value if not dashboard.error else 'Indisponível', '/my-work', 'attention'),
+    ('Demandas abertas', dashboard.cards.get('Abertas','Indisponível'), '/demands?status=open', 'primary'),
+    ('Em execução', dashboard.charts.status.get('Em Execução',0), '/demands', 'neutral'),
+    ('Aguardando decisão', dashboard.charts.status.get('Priorizada',0), '/demands', 'warning'),
+    ('Em homologação', dashboard.charts.status.get('Em Homologação',0), '/demands', 'neutral'),
+    ('Bloqueadas', dashboard.charts.status.get('Bloqueada',0), '/governance/gates', 'danger')
+  ] %}<a class="decision-metric decision-metric--{{ tone }}" href="{{ url }}"><span>{{ label }}</span><strong>{{ value }}</strong><small>Abrir visão relacionada →</small></a>{% endfor %}
+</section>
+
+<section class="dashboard-section pds-flow" aria-labelledby="pds-flow-title">
+  <header><div><p class="eyebrow">Fluxo do PDS</p><h2 id="pds-flow-title">Ciclo institucional</h2><p>Selecione uma etapa para consultar as demandas correspondentes.</p></div></header>
+  <ol>{% for step in dashboard.workflow %}<li><a href="/demands{% if step.status_id %}?status_id={{ step.status_id }}{% endif %}"><span>{{ loop.index }}</span><strong>{{ step.label }}</strong><small>{{ step.count }} demanda(s)</small></a></li>{% else %}<li class="interface-state">Fluxo indisponível enquanto o Redmine estiver offline.</li>{% endfor %}</ol>
+</section>
+
+<div class="dashboard-dual">
+  <section class="dashboard-section"><header><div><p class="eyebrow">Precisa da sua ação</p><h2>{{ role_experience.work_title }}</h2><p>{{ role_experience.work_description }}</p></div><a href="/my-work">Abrir Meu Trabalho</a></header>{% if attention.value %}<div class="attention-callout"><strong>{{ attention.value }}</strong><span>{{ role_experience.attention_label }}</span></div>{% else %}<div class="interface-state state-success"><strong>Fila em dia</strong><p>Nenhum item identificado para este perfil nos dados atuais.</p></div>{% endif %}</section>
+  <section class="dashboard-section"><header><div><p class="eyebrow">Bloqueios e riscos</p><h2>Governança por exceção</h2><p>Concentre atenção onde o fluxo exige intervenção.</p></div>{% if role_experience.show_governance %}<a href="/governance/gates">Ver pendências</a>{% endif %}</header><div class="risk-list"><span><strong>{{ dashboard.charts.status.get('Bloqueada',0) }}</strong> bloqueadas</span><span><strong>{{ dashboard.charts.status.get('Suspensa',0) }}</strong> suspensas</span><span><strong>{{ dashboard.charts.status.get('Em Correção',0) }}</strong> em correção</span></div></section>
+</div>
+
+<section class="dashboard-section"><header><div><p class="eyebrow">Atividade recente</p><h2>Demandas atualizadas</h2><p>Últimos itens retornados pelo Redmine.</p></div><a href="/demands">Ver todas</a></header>{% if dashboard.issues %}<div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Projeto</th><th>Etapa</th><th>Prioridade</th><th>Responsável</th><th></th></tr></thead><tbody>{% for issue in dashboard.issues %}<tr><td><a href="/demands/{{ issue.id }}"><strong>DEM-{{ issue.id }}</strong><br>{{ issue.subject }}</a></td><td>{{ issue.project.name }}</td><td><span class="status-text">{{ issue.status.name }}</span></td><td>{{ issue.priority.name if issue.priority else 'Não informada' }}</td><td>{{ issue.assigned_to.name if issue.assigned_to else 'Não atribuído' }}</td><td><a href="/demands/{{ issue.id }}">Acompanhar</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="interface-state"><strong>Sem atividade recente</strong><p>As demandas aparecerão aqui quando o Redmine retornar dados.</p></div>{% endif %}</section>
+
+<details class="dashboard-section analytics-disclosure"><summary>Indicadores analíticos e saúde do ambiente</summary><div class="chart-grid" aria-label="Gráficos executivos">{% for key,label in [('status','Demandas por Status'),('project','Demandas por Projeto'),('priority','Demandas por Prioridade')] %}<article class="chart-card"><h2>{{ label }}</h2>{% if dashboard.charts[key] %}<canvas id="chart-{{ key }}" aria-label="{{ label }}"></canvas>{% else %}<div class="interface-state">Sem dados</div>{% endif %}</article>{% endfor %}<article class="chart-card"><h2>Abertas versus encerradas</h2><canvas id="chart-open-closed" aria-label="Demandas abertas versus encerradas"></canvas></article></div><h2>Saúde do Ambiente</h2><div class="health-inline">{% for check in dashboard.health %}<span><strong>{{ check.name }}</strong> {{ 'OK' if check.passed else 'Atenção' }}</span>{% endfor %}</div><p><a href="/environment">Ver diagnóstico completo</a></p></details>
+<section class="quick-actions" aria-label="Ações rápidas"><h2>Ações rápidas</h2><a class="button" href="{{ role_experience.primary_action_url }}">{{ role_experience.primary_action_label }}</a><a class="button button-secondary" href="/demands">Central de Demandas</a><a class="sr-only" href="/demands?status=closed">Demandas encerradas</a></section>
+<section class="dashboard-section"><header><div><p class="eyebrow">Projetos</p><h2>Visão por projeto</h2><p>Acesse o cockpit institucional ou a origem oficial no Redmine.</p></div></header><div class="project-grid">{% for project in dashboard.projects %}<article class="project-card"><h3>{{ project.name }}</h3><small>{{ project.identifier }}</small><p>{{ project.description or 'Sem descrição disponível.' }}</p><a href="/projects/{{ project.identifier }}">Abrir projeto</a>{% if dashboard.redmine_url %} · <a href="{{ dashboard.redmine_url }}/projects/{{ project.identifier }}" target="_blank" rel="noopener">Redmine</a>{% endif %}</article>{% else %}<div class="interface-state">Sem projetos disponíveis.</div>{% endfor %}</div></section>
+{% if dashboard.redmine_url %}<span class="sr-only">{% for issue in dashboard.issues %}<a href="{{ dashboard.redmine_url }}/issues/{{ issue.id }}">Demanda {{ issue.id }} no Redmine</a>{% endfor %}</span>{% endif %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script>const d={{ dashboard.charts|tojson }};d.openClosed={Abertas:Number({{ dashboard.cards.get('Abertas',0)|tojson }}),Encerradas:Number({{ dashboard.cards.get('Encerradas',0)|tojson }})};for(const[k,id]of[['status','chart-status'],['project','chart-project'],['priority','chart-priority'],['openClosed','chart-open-closed']]){const e=document.getElementById(id);if(e)new Chart(e,{type:'doughnut',data:{labels:Object.keys(d[k]),datasets:[{data:Object.values(d[k])}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}})}</script>
+{% endblock %}

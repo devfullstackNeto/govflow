@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-08-15",
+  "environment": "Redmine piloto local",
+  "sanitized": true,
+  "projects": [
+    {"id": 1, "identifier": "projeto-sema", "name": "Projeto SEMA"},
+    {"id": 2, "identifier": "pds", "name": "PDS Corporativo"},
+    {"id": 3, "identifier": "sema-governanca-demandas-piloto", "name": "SEMA — Governança de Demandas — Piloto"}
+  ],
+  "trackers": [{"id": 1, "name": "Tarefa"}, {"id": 2, "name": "Demanda"}],
+  "priorities": [{"id": 1, "name": "Baixa"}, {"id": 2, "name": "Média"}, {"id": 3, "name": "Alta"}],
+  "statuses": [
+    "Backlog", "A Fazer", "Em Desenvolvimento", "Em Teste", "Homologação", "Concluído",
+    "Nova", "Em Triagem", "Em Análise", "Priorizada", "Planejada", "Em Execução",
+    "Em Validação Técnica", "Em Homologação", "Implantada", "Encerrada", "Em Correção",
+    "Rejeitada", "Cancelada"
+  ],
+  "roles_count": 8,
+  "users_count": 9,
+  "custom_fields_count": 37,
+  "secrets_included": false
+}

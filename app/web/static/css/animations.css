@@ -1,0 +1,6 @@
+@keyframes govflow-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes govflow-pulse { 50% { opacity: .58; } }
+.portal-content > * { animation: govflow-rise .28s ease both; }
+.sidebar, .sidebar-nav a, .metric-card, .card, .button, button, input, select, textarea, .badge { transition: color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.skeleton { animation: govflow-pulse 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .portal-content > * { animation: none; } .skeleton { animation: none; } }

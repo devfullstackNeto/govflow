@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Relatórios / {{ snapshot.demand_key }}{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Não oficial · dados de demonstração</p><h1>Relatório de acompanhamento — GovFlow</h1><p>{{ snapshot.demand_key }} — {{ snapshot.subject }}</p></div><button class="button" onclick="window.print()">Imprimir / Salvar como PDF</button></header>
+<section class="card"><h2>Dados da demanda</h2><p>Status: {{ snapshot.stage }} · Prioridade: {{ demand.priority }}</p><p>Responsável atual: {{ snapshot.current_owner }} — {{ snapshot.current_role }}</p><p>Próximo papel: {{ snapshot.next_owner }} — {{ snapshot.next_role }}</p></section>
+<section class="card"><h2>Tarefas, checklists e evidências</h2><p>Abertas: {{ snapshot.open_tasks }} · Concluídas: {{ snapshot.completed_tasks }} · Evidências: {{ snapshot.evidences }}</p>{% for gate in snapshot.gates %}<p>{{ gate.name }}: {{ gate.state }}</p>{% endfor %}</section>
+<section class="card"><h2>Engenharia e rastreabilidade</h2><p>Artefatos: {{ snapshot.engineering_artifacts }} · Cobertura: {{ snapshot.coverage.linked }}/{{ snapshot.coverage.total }} ({{ snapshot.coverage.percentage }}%)</p></section>
+<section class="card"><h2>Pendências</h2><ul>{% for item in snapshot.pending %}<li>{{ item.severity }} · {{ item.description }} · {{ item.suggested_action }}</li>{% else %}<li>Nenhuma pendência derivada.</li>{% endfor %}</ul></section>
+{% endblock %}

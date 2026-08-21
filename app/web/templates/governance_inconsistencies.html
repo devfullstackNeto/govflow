@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Governança / Inconsistências{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Diagnóstico</p><h1>Painel de Inconsistências</h1><p>Situações derivadas dos dados declarados e das relações existentes.</p></div></header>
+<nav class="card"><a href="/governance/inconsistencies">Todas</a> · <a href="?severity=Cr%C3%ADtica">Críticas</a> · <a href="?severity=Alta">Altas</a> · <a href="?severity=M%C3%A9dia">Médias</a></nav>
+<section class="card"><div class="table-scroll"><table><thead><tr><th>Tipo</th><th>Demanda</th><th>Gravidade</th><th>Descrição</th><th>Ação recomendada</th></tr></thead><tbody>{% for item in items %}<tr><td>{{ item.kind }}</td><td>{{ item.demand_key }}</td><td><span class="badge">{{ item.severity }}</span></td><td>{{ item.description }}</td><td>{{ item.recommended_action }}</td></tr>{% else %}<tr><td colspan="5">Nenhuma inconsistência corresponde ao filtro.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

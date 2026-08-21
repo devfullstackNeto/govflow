@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GovFlow{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/animations.css">
+  <link rel="stylesheet" href="/static/css/ux.css">
+  <link rel="stylesheet" href="/static/css/guided-experience.css">
+  <link rel="stylesheet" href="/static/css/product-experience.css">
+  <link rel="stylesheet" href="/static/css/design-system-v6.css">
+  <link rel="stylesheet" href="/static/css/presentation-polish.css">
+  {% block styles %}{% endblock %}
+</head>
+<body{% if request.url.path == '/demands/new' %} class="page-demand-wizard"{% endif %}>
+  {% include "layout/sidebar.html" %}
+  <div class="portal-shell">
+    {% include "layout/navbar.html" %}
+    <main class="portal-content">
+      {% include "layout/breadcrumb.html" %}
+      {% include "components/page_help.html" %}
+      {% block content %}{% endblock %}
+    </main>
+    {% include "layout/footer.html" %}
+  </div>
+  {% include "components/command_palette.html" %}
+  {% include "components/onboarding.html" %}
+  <script src="/static/js/guided_experience.js"></script>
+  <script src="/static/js/product_experience.js"></script>
+  <script src="/static/js/presentation_polish.js"></script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+.ai-artifacts{display:grid;gap:var(--space-4);grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}.ai-artifact pre{white-space:pre-wrap;font:inherit}.provider-badge{display:inline-block;padding:var(--space-1) var(--space-2);border-radius:999px;background:#e7f0fb;color:var(--color-primary)}
+.ai-form fieldset{display:grid;gap:var(--space-3)}.artifact-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--space-2)}.artifact-options label{display:block}@media(max-width:700px){.ai-form{padding:var(--space-3)}}

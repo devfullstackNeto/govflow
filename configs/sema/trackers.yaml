@@ -1,0 +1,13 @@
+apiVersion: govflow/v1
+kind: TrackerList
+metadata: {name: sema-trackers}
+spec:
+  items:
+    - {name: Demanda, description: Necessidade registrada por uma área de negócio para análise e atendimento pela TIC.}
+    - {name: História de Usuário, description: Necessidade funcional descrita sob a perspectiva de um usuário ou ator de negócio.}
+    - {name: Requisito Funcional, description: Comportamento ou funcionalidade que a solução deverá fornecer.}
+    - {name: Requisito Não Funcional, description: Restrição ou atributo de qualidade relacionado à solução.}
+    - {name: Tarefa Técnica, description: Atividade de implementação, configuração, integração, infraestrutura ou sustentação.}
+    - {name: Bug, description: Defeito identificado em funcionalidade existente.}
+    - {name: Melhoria, description: Evolução ou aperfeiçoamento de uma funcionalidade existente.}
+    - {name: Documentação, description: Produção ou atualização de artefatos técnicos, funcionais ou operacionais.}

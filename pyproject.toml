@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "govflow"
+version = "0.9.0rc1"
+description = "Framework para implantação automatizada de PDS com Redmine."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "MIT" }
+authors = [{ name = "Carlos Gracioli Neto" }]
+dependencies = [
+  "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "jinja2>=3.1,<4",
+  "pydantic>=2.10,<3",
+  "pydantic-settings>=2.7,<3",
+  "python-multipart>=0.0.20,<1",
+  "PyYAML>=6.0.2,<7",
+  "rich>=13.9,<14",
+  "typer>=0.15,<1",
+  "uvicorn>=0.34,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3,<9", "pytest-cov>=6.0,<7", "ruff>=0.9,<1"]
+
+[project.scripts]
+govflow = "app.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+artifacts = ["app/web/static/**", "app/web/templates/**"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "app",
+  "artifacts",
+  "configs",
+  "docs",
+  "scripts",
+  "tests",
+  "CHANGELOG.md",
+  "pyproject.toml",
+  "README.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=app --cov-report=term-missing"
+markers = [
+  "unit: teste isolado, sem recursos externos",
+  "integration: teste de integração entre componentes",
+  "functional: teste de comportamento ponta a ponta",
+  "redmine_integration: teste opt-in contra o Redmine piloto; nunca executado no CI comum",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

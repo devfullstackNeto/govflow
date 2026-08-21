@@ -25,3 +25,16 @@ build/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Código-fonte do GovFlow — deve ser versionado
+!app/
+!app/**
+!tests/
+!tests/**
+
+# Mas caches Python continuam ignorados
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/

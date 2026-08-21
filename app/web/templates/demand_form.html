@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Nova Demanda · GovFlow{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/wizard-v4.css">{% endblock %}
+{% block breadcrumb %}Central de Demandas / Nova Demanda{% endblock %}
+{% block content %}
+{% set data = form_data|default({}) %}{% set errors = validation_errors|default({}) %}
+<header class="journey-header">
+  <span class="sr-only">Criar Demanda no Redmine</span>
+  <div><p class="eyebrow">Assistente institucional</p><h1>Nova Demanda</h1><p>Estruture a necessidade com clareza para que a equipe possa analisar, priorizar e planejar o atendimento.</p></div>
+  <div class="journey-status"><span class="badge">Jornada V6</span><strong id="journey-current-title">Identificação</strong><small id="journey-current-summary">Identifique quem solicita e o contexto institucional.</small></div>
+</header>
+{% if error_message %}<p class="error" role="alert" aria-live="assertive">{{ error_message }}</p>{% elif error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section class="journey-progress" aria-label="Progresso da demanda">
+  <ol class="stepper wizard-stepper" aria-label="Etapas da nova demanda">
+    {% for label in ['Identificação','Problema','Resultado esperado','Impacto','Evidências','Revisão'] %}<li data-stepper-item{% if loop.first %} aria-current="step"{% endif %}><span>{{ loop.index }}</span><strong>{{ label }}</strong></li>{% endfor %}
+  </ol>
+  <div class="progress-meta"><p id="wizard-step-status" role="status" aria-live="polite">Etapa 1 de 6</p><progress id="wizard-progress" value="1" max="6">Etapa 1 de 6</progress><span id="completion-summary">Preenchimento iniciado</span></div>
+</section>
+<div class="wizard-workspace">
+<form method="post" action="/demands" id="demand-wizard" data-server-error-step="{% if errors.get('project_id') %}1{% elif errors %}4{% endif %}">
+  <section class="quality-overview" aria-labelledby="quality-title"><header><div><p class="eyebrow">Diagnóstico em tempo real</p><h2 id="quality-title">Qualidade do preenchimento atual</h2><small>Os critérios orientam a revisão e não representam aprovação.</small></div><span class="badge">Regras locais · sem IA</span></header><ul id="wizard-completeness" aria-live="polite"></ul></section>
+  <span class="sr-only">Valor e impacto</span>
+
+  <fieldset data-step="1"><legend><span>01</span><div>Origem<small>Quem está solicitando e em qual contexto institucional?</small></div></legend>
+    <div class="thematic-card form-grid">
+      <label data-help-key="area">Área solicitante <input name="requester_area" list="area-catalog" required autocomplete="off" value="{{ data.get('requester_area','') }}" data-area-input placeholder="Pesquise uma área institucional"><small class="field-hint">Selecione a unidade que possui a necessidade.</small></label><datalist id="area-catalog">{% for area in catalogs.areas %}<option value="{{ area.name }}" data-id="{{ area.id }}">{% endfor %}</datalist>
+      <label data-help-key="system">Sistema ou produto <input name="sistema" list="system-catalog" required autocomplete="off" value="{{ data.get('sistema','') }}" data-system-input placeholder="Ex.: SGLA"><small class="field-hint">Os sistemas relacionados à área aparecem primeiro.</small></label><datalist id="system-catalog">{% for system in catalogs.systems %}<option value="{{ system.name }}" data-area="{{ system.area }}">{% endfor %}</datalist>
+      <label data-help-key="requester">Solicitante <select name="requester" required data-requester><option value="">Selecione um usuário</option>{% for user in users|default([]) %}<option value="{{ user.firstname or user.login }}{% if user.lastname %} {{ user.lastname }}{% endif %}"{% if data.get('requester') == (user.firstname or user.login) %} selected{% endif %}>{{ user.firstname or user.login }}{% if user.lastname %} {{ user.lastname }}{% endif %} · membro Redmine</option>{% endfor %}</select><small class="field-hint">Pessoa que poderá esclarecer a necessidade.</small></label>
+      <label data-help-key="project">Projeto institucional <select id="project-id" name="project_id" required{% if errors.get('project_id') %} aria-invalid="true" aria-describedby="project_id-error"{% endif %}>{% for p in projects|default([]) %}<option value="{{ p.id }}"{% if data.get('project_id') == p.id %} selected{% endif %}>{{ p.name }}</option>{% else %}<option value="">Nenhum projeto disponível</option>{% endfor %}</select><small class="field-hint">Selecione onde a demanda será acompanhada.</small></label>
+    </div>{% if errors.get('project_id') %}<p id="project_id-error" class="field-error">{{ errors.get('project_id') }}</p>{% endif %}<p id="project-options-loading" hidden role="status">Atualizando catálogos do projeto…</p><div id="project-options-warnings" role="status"></div>
+  </fieldset>
+
+  <fieldset data-step="2"><legend><span>02</span><div>Problema<small>O que acontece hoje e por que isso representa uma necessidade?</small></div></legend>
+    <section class="thematic-card main-problem-card"><header><div><p class="eyebrow">Descrição principal</p><h2>Explique a situação antes de propor tecnologia</h2></div><button type="button" class="button button-secondary compact-button" data-fill-example>Ver exemplo preenchido</button></header>
+      <label data-help-key="title">Título da demanda <input name="title" required maxlength="255" data-count value="{{ data.get('title','') }}" placeholder="Ex.: Dificuldade para acompanhar licenças pendentes"><span class="field-meta"><small>Resuma a necessidade em uma frase objetiva.</small><small data-count-output></small></span></label>
+      <label data-help-key="problem">Problema atual <textarea name="description" required data-count data-quality="context" placeholder="Descreva fatos, contexto, impacto, consequência e restrições conhecidas.">{{ data.get('description','') }}</textarea><span class="field-meta"><small>Evite antecipar API, linguagem, banco ou arquitetura.</small><small data-count-output></small></span></label>
+      <details class="field-example"><summary>Comparar exemplos</summary><div><p><strong class="quality-ok">Bom:</strong> A equipe consolida manualmente três planilhas para identificar processos pendentes, consumindo horas e gerando divergências.</p><p><strong class="quality-warning">Evite:</strong> Criar um sistema novo com API Java.</p></div></details>
+    </section>
+    <section class="thematic-card"><header><div><p class="eyebrow">Impacto e contexto</p><h2>Ajude a dimensionar a necessidade</h2></div></header><div class="form-grid">
+      <label data-help-key="affected">Quem é afetado? <textarea name="affected_people" placeholder="Áreas, perfis ou público impactado">{{ data.get('affected_people','') }}</textarea><small class="field-hint">Seja específico; evite “todos”.</small></label>
+      <label data-help-key="situation">Situação existente <textarea name="current_situation" placeholder="Como o trabalho é realizado hoje?">{{ data.get('current_situation','') }}</textarea><small class="field-hint">Explique etapas manuais e pontos de dificuldade.</small></label>
+      <label data-help-key="frequency">Frequência do problema <select name="problem_frequency"><option>Eventual</option><option>Semanal</option><option>Diária</option><option>Contínua</option></select><small class="field-hint">Ajuda a compreender recorrência e prioridade.</small></label>
+      <label data-help-key="impact">Impacto percebido <select name="perceived_impact"><option>Baixo</option><option selected>Médio</option><option>Alto</option><option>Crítico</option></select><small class="field-hint">Considere tempo, risco, pessoas e serviço público.</small></label>
+    </div></section>
+  </fieldset>
+
+  <fieldset data-step="3"><legend><span>03</span><div>Objetivo e valor<small>Qual resultado a área espera alcançar?</small></div></legend>
+    <section class="thematic-card"><label data-help-key="objective">Objetivo da demanda <textarea name="objetivo" required data-count data-quality="objective" placeholder="Descreva um resultado verificável">{{ data.get('objetivo','') }}</textarea><span class="field-meta"><small>Bom: reduzir o tempo para identificar processos pendentes. Evite: criar API em Java.</small><small data-count-output></small></span></label></section>
+    <section class="thematic-card form-grid"><label>Tipo de demanda <select name="demand_type">{% for item in catalogs.demand_types %}<option{% if data.get('demand_type') == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label><label>Benefício principal <select name="benefit_type">{% for item in catalogs.benefits %}<option{% if data.get('benefit_type') == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label><label>Risco percebido <select name="risk">{% for item in catalogs.risks %}<option{% if data.get('risk') == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label><label>Urgência <select name="urgencia" data-urgency>{% for item in ['Baixa','Normal','Alta','Urgente'] %}<option{% if data.get('urgencia','Normal') == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label><label>Público beneficiado <input name="benefited_audience" value="{{ data.get('benefited_audience','') }}"></label><label>Benefício esperado <textarea name="beneficio_esperado" data-count>{{ data.get('beneficio_esperado','') }}</textarea><small data-count-output></small></label></section>
+    <section class="thematic-card"><label>Justificativa da urgência <textarea name="urgency_justification" data-quality="urgency">{{ data.get('urgency_justification','') }}</textarea><small class="field-hint">Obrigatória para urgência Alta ou Urgente.</small></label></section>
+  </fieldset>
+
+  <fieldset data-step="4"><legend><span>04</span><div>Impacto e contexto<small>Registre riscos, dependências e o que já é conhecido.</small></div></legend>
+    {% if not demand_tracker_available %}<p class="error">O tipo de registro Demanda está indisponível; será usado o tipo permitido pelo projeto.</p>{% endif %}{% for field in ['tracker_id','priority_id','assigned_to_id','due_date'] %}{% if errors.get(field) %}<p class="field-error">{{ errors.get(field) }}</p>{% endif %}{% endfor %}
+    <section class="thematic-card"><label data-help-key="technical">Contexto técnico conhecido <textarea name="technical_context">{{ data.get('technical_context','') }}</textarea><small class="field-hint">Integrações, restrições, volume ou segurança, quando realmente conhecidos.</small></label></section>
+    <section class="thematic-card form-grid"><label class="v6-technical-field">Tipo de registro <select id="tracker-id" name="tracker_id">{% for t in trackers|default([]) %}<option value="{{ t.id }}"{% if data.get('tracker_id') == t.id or (not data.get('tracker_id') and t.name == 'Demanda') %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label><label>Prioridade <select id="priority-id" name="priority_id"><option value="">Padrão</option>{% for p in priorities|default([]) %}<option value="{{ p.id }}"{% if data.get('priority_id') == p.id or (not data.get('priority_id') and p.is_default) %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label><label>Responsável inicial <select id="assigned-to-id" name="assigned_to_id" data-owner><option value="">Não atribuído</option>{% for user in users|default([]) %}<option value="{{ user.id }}"{% if data.get('assigned_to_id') == user.id %} selected{% endif %}>{{ user.firstname or user.login }}{% if user.lastname %} {{ user.lastname }}{% endif %} · membro da equipe</option>{% endfor %}</select></label><label class="v6-technical-field">Categoria Redmine <select id="category-id" name="category_id"><option value="">Não informada</option></select></label><label class="v6-technical-field">Versão/Sprint <select id="version-id" name="version_id"><option value="">Não informada</option></select></label><label>Data prevista <input name="due_date" type="date" value="{{ data.get('due_date','') }}"></label></section>
+  </fieldset>
+
+  <fieldset data-step="5"><legend><span>05</span><div>Evidências<small>O que ajuda a equipe a compreender e verificar a necessidade?</small></div></legend><section class="thematic-card"><label data-help-key="evidence">Evidências ou referências <textarea name="evidence" data-quality="evidence" placeholder="Links, protocolos, relatórios, prints ou referência normativa">{{ data.get('evidence','') }}</textarea><small class="field-hint">Não inclua senha ou dado pessoal sensível.</small></label></section><section class="quality-overview compact-quality"><h2>Alertas desta etapa</h2><ul id="quality-alerts" aria-live="polite"><li>Os alertas aparecerão conforme o preenchimento.</li></ul></section></fieldset>
+  <fieldset data-step="6"><legend><span>06</span><div>Revisão<small>Confira a narrativa e os catálogos antes do envio ao Redmine.</small></div></legend><div id="wizard-summary" aria-live="polite" class="review-grid"></div><section class="quality-overview compact-quality"><h2>Alertas antes do envio</h2><ul id="review-alerts"></ul></section><p class="alert">A demanda seguirá o workflow institucional existente. Nenhuma decisão será executada automaticamente.</p></fieldset>
+
+  <footer class="wizard-actions"><div class="action-status"><strong id="action-missing">Revise os campos desta etapa</strong><button type="button" class="text-button" data-review-step>Revisar etapa</button></div><div class="action-buttons"><button type="button" class="button-secondary" data-previous>Anterior</button><button type="button" class="button-secondary" data-save-draft>Salvar rascunho</button><button type="button" data-next>Próximo</button><button type="submit" data-submit>Registrar Demanda</button></div></footer>
+</form>
+
+<aside class="wizard-coach" aria-live="polite">
+  <header><p class="eyebrow">Guia da etapa</p><h2 id="coach-title">Como preencher Origem</h2><p id="coach-purpose">Identifique a área, a pessoa e o produto relacionados à necessidade.</p></header>
+  <section><h3>O que preencher</h3><ul id="coach-checklist"><li>Área responsável pela solicitação</li><li>Pessoa disponível para esclarecimentos</li><li>Sistema ou produto relacionado</li></ul></section>
+  <section class="coach-example"><h3>Bom exemplo</h3><p id="coach-good">Superintendência de Licenciamento · Ana Souza · SGLA.</p></section>
+  <section class="coach-avoid"><h3>Evite</h3><p id="coach-bad">Siglas sem contexto, login técnico ou produto genérico.</p></section>
+  <section><h3>Impacto no processo</h3><p id="coach-impact">A origem define interlocutores e direciona a triagem institucional.</p></section>
+  <section><h3>Checklist rápido</h3><ul id="coach-quality"><li>Selecione os itens dos catálogos disponíveis.</li><li>Confirme se o solicitante poderá responder dúvidas.</li></ul></section>
+  <footer><button type="button" class="button button-secondary" data-detailed-help>Ver orientações detalhadas</button><a class="button button-secondary" href="/glossary">Glossário rápido</a></footer>
+</aside>
+</div>
+<script src="/static/js/demand_wizard.js"></script>
+{% endblock %}

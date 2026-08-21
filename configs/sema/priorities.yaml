@@ -1,0 +1,4 @@
+apiVersion: govflow/v1
+kind: IssuePriorityList
+metadata: {name: sema-priorities}
+spec: {items: [{name: Baixa}, {name: Normal, is_default: true}, {name: Alta}, {name: Urgente}, {name: Crítica}]}

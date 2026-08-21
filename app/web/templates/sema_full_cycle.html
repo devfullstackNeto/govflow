@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block breadcrumb %}Demonstração / Ciclo Completo / 360º{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Modo apresentação</p><h1>SEMA — Ciclo completo guiado</h1><p>Roteiro exclusivamente navegacional; nenhuma transição é executada.</p></div><span class="badge">Demonstração</span></header>
+<section class="card"><ol class="journal-timeline">{% for label, href in [('Projeto SEMA','/projects/sema'),('Nova Demanda','/demands/new'),('Triagem','/demands?text=DEM-SGLA-002'),('Análise','/demands?text=DEM-SGLA-002'),('Planejamento','/demands?text=DEM-SGLA-003'),('Agile','/demands?status=open'),('Execução','/demands?text=DEM-SGLA-004'),('Engenharia','/engineering'),('Validação','/demands?text=DEM-SGLA-005'),('Correção','/governance/inconsistencies'),('Homologação','/governance/gates?state=Requer%20decis%C3%A3o%20humana'),('Implantação','/demands?text=DEM-SGLA-001'),('Encerramento','/demands?status=closed'),('Rastreabilidade','/governance/traceability/DEM-SGLA-001'),('Governança','/governance'),('Indicadores','/governance')] %}<li><strong>{{ loop.index }}.</strong> <a href="{{ href }}">{{ label }}</a></li>{% endfor %}</ol></section>
+{% endblock %}

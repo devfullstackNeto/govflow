@@ -1,0 +1,44 @@
+{% from "layout/icons.html" import icon %}
+<aside class="sidebar" aria-label="Navegação principal">
+  <a class="sidebar-brand" href="/" aria-label="GovFlow — início"><span class="brand-mark" aria-hidden="true">G</span><span class="brand-name">GovFlow<small>Governança do ciclo de software</small></span></a>
+  <nav class="sidebar-nav">
+    <p class="nav-group">Visão geral</p>
+    <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Visão Geral</span></a>
+
+    <p class="nav-group">Trabalho</p>
+    {% if role_experience.show_my_work %}<a href="/my-work"{% if request.url.path == '/my-work' %} aria-current="page"{% endif %}>{{ icon('list') }}<span>Meu Trabalho</span></a>{% endif %}
+    <a href="/demands"{% if request.url.path == '/demands' or (request.url.path.startswith('/demands/') and request.url.path != '/demands/new') %} aria-current="page"{% endif %}>{{ icon('list') }}<span>{{ role_experience.demands_label }}</span></a>
+    {% if role_experience.can_create_demand %}<a href="/demands/new"{% if request.url.path == '/demands/new' %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>Nova Demanda</span></a>{% endif %}
+    {% if role_experience.show_projects %}<a href="/projects"{% if request.url.path == '/projects' or request.url.path.startswith('/projects/') %} aria-current="page"{% endif %}>{{ icon('folder') }}<span>Projetos</span></a>{% endif %}
+
+    {% if role_experience.show_governance %}
+    <p class="nav-group">Governança</p>
+    <a href="/governance/gates"{% if request.url.path == '/governance/gates' %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Gates e Pendências</span></a>
+    <a href="/governance"{% if request.url.path == '/governance' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Governança</span></a>
+    <a href="/governance#indicators">{{ icon('dashboard') }}<span>Indicadores</span></a>
+    {% endif %}
+
+    {% if role_experience.show_engineering %}
+    <p class="nav-group">Engenharia</p>
+    <a href="/engineering"{% if request.url.path.startswith('/engineering') %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Arquitetura</span><small class="nav-tag">Demo</small></a>
+    <a href="{% if demo_mode %}/governance/traceability/DEM-SGLA-001{% else %}/engineering{% endif %}"{% if request.url.path.startswith('/governance/traceability/') %} aria-current="page"{% endif %}>{{ icon('flow') }}<span>Rastreabilidade</span>{% if demo_mode %}<small class="nav-tag">Demo</small>{% endif %}</a>
+    {% endif %}
+
+    {% if role_experience.show_process %}
+    <p class="nav-group">Processo</p>
+    <a href="/my-work">{{ icon('list') }}<span>Homologação</span></a>
+    <a href="/my-work">{{ icon('list') }}<span>Recebimento</span></a>
+    {% endif %}
+
+    {% if role_experience.show_admin and not presentation_mode %}
+    <p class="nav-group">Sistema</p>
+    <a href="/admin/infrastructure"{% if request.url.path.startswith('/admin') %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Administração</span></a>
+    <a href="/admin/infrastructure#integrations">{{ icon('settings') }}<span>Integrações</span></a>
+    <a href="/admin/infrastructure#workflow">{{ icon('flow') }}<span>Workflow</span></a>
+    <a href="/admin/infrastructure#gates">{{ icon('flow') }}<span>Gates</span></a>
+    <a href="/admin/infrastructure#catalogs">{{ icon('list') }}<span>Catálogos</span></a>
+    <a href="/environment"{% if request.url.path == '/environment' %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Diagnóstico</span></a>
+    {% endif %}
+  </nav>
+  <div class="sidebar-meta">{% if demo_mode %}<span class="demo-indicator">Modo demonstração</span>{% endif %}<span class="sidebar-version">GovFlow 0.9.0 RC1</span></div>
+</aside>
