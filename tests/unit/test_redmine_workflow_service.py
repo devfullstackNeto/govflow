@@ -32,9 +32,10 @@ class Reader:
             id=issue_id,
             subject="Confirmada",
             project={"name": "PDS"},
+            tracker={"id": 2, "name": "Demanda"},
             status=status,
             description="Descrição suficiente.",
-            custom_fields=[{"name": "Área Solicitante", "value": "CSTI"}],
+            custom_fields=[{"id": 1, "name": "Área Solicitante", "value": "CSTI"}],
         )
 
 
@@ -95,3 +96,26 @@ def test_transition_fails_when_redmine_does_not_confirm_target_status() -> None:
     )
     with pytest.raises(WorkflowTransitionError, match="não confirmou"):
         service.transition(18, CurrentUser("Ana", DemoRole.ANALISTA), "triage")
+
+
+def test_transition_rejects_legacy_issue_before_writing() -> None:
+    requests: list[httpx.Request] = []
+
+    class LegacyReader(Reader):
+        def issue(self, issue_id: int) -> Issue:
+            return Issue(
+                id=issue_id,
+                subject="Histórico",
+                project={"name": "Legado"},
+                tracker={"id": 10_002, "name": "Demanda [LEGADO]"},
+                status={"id": 10_001, "name": "Nova [LEGADO]"},
+            )
+
+    service = RedmineWorkflowService(
+        _writer(lambda request: requests.append(request) or httpx.Response(204)),
+        LegacyReader(),
+    )
+
+    with pytest.raises(WorkflowTransitionError, match="legado SEMA"):
+        service.transition(18, CurrentUser("Ana", DemoRole.ANALISTA), "triage")
+    assert requests == []

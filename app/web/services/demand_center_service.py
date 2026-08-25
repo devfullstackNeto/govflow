@@ -9,6 +9,10 @@ from urllib.parse import urlencode
 
 import httpx
 
+from app.modules.redmine.application.issue_classification_service import (
+    IssueClassification,
+    IssueClassificationService,
+)
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.checklist_progress_service import (
     ChecklistProgress,
@@ -29,6 +33,7 @@ class DemandFilters:
     priority_id: int | None = None
     assigned_to_id: int | None = None
     status: str | None = None
+    classification: str | None = None
     page: int = 1
 
     def query_string(self, page: int | None = None) -> str:
@@ -40,6 +45,7 @@ class DemandFilters:
             "priority_id": self.priority_id,
             "assigned_to_id": self.assigned_to_id,
             "status": self.status,
+            "classification": self.classification,
         }
         current_page = page if page is not None else self.page
         if current_page > 1:
@@ -62,6 +68,7 @@ class DemandView:
     updated_at: str
     redmine_url: str | None
     area: str
+    classification: str
 
 
 @dataclass(frozen=True)
@@ -73,10 +80,17 @@ class JournalView:
 
 
 @dataclass(frozen=True)
+class RelationView:
+    issue_id: int
+    relation_type: str
+
+
+@dataclass(frozen=True)
 class DemandDetailView(DemandView):
     description: str
     custom_fields: list[tuple[str, str]]
     journals: list[JournalView]
+    relations: list[RelationView]
 
 
 @dataclass(frozen=True)
@@ -117,6 +131,9 @@ class DemandDetailData:
 class DemandCenterService:
     """Orquestra apenas leituras do Redmine para as telas de acompanhamento."""
 
+    def __init__(self) -> None:
+        self._classifier = IssueClassificationService()
+
     def list(
         self,
         reader: RedmineReadService | None,
@@ -127,12 +144,13 @@ class DemandCenterService:
             return self._empty(filters, "Redmine não configurado.")
         try:
             projects, priorities, statuses = reader.demand_options()
-            issues, total_count = self._issues_for_filters(reader, filters)
+            trackers = reader.trackers()
+            issues, total_count = self._issues_for_filters(reader, filters, trackers)
             return DemandCenterData(
                 issues=[self._view(issue, redmine_url) for issue in issues],
                 projects=projects,
                 statuses=statuses,
-                trackers=reader.trackers(),
+                trackers=trackers,
                 priorities=priorities,
                 users=reader.users(),
                 filters=filters,
@@ -157,7 +175,10 @@ class DemandCenterService:
             return DemandDetailData(None, None, [], "Redmine não configurado.", 503)
         try:
             issue = reader.issue(issue_id)
-            _, _, statuses = reader.demand_options()
+            classification = self._classifier.classify(issue)
+            statuses: list[object] = []
+            if classification is IssueClassification.PDS:
+                _, _, statuses = reader.demand_options()
             try:
                 available_fields = reader.custom_fields()
             except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -169,11 +190,20 @@ class DemandCenterService:
                     description=str(self._value(issue, "description") or "Sem descrição."),
                     custom_fields=self._custom_fields(issue),
                     journals=self._journals(issue),
+                    relations=self._relations(issue),
                 ),
-                WorkflowProgressService().build(issue, statuses),
-                ChecklistProgressService().build(
-                    available_fields,
-                    self._value(issue, "custom_fields") or [],
+                (
+                    WorkflowProgressService().build(issue, statuses)
+                    if classification is IssueClassification.PDS
+                    else None
+                ),
+                (
+                    ChecklistProgressService().build(
+                        available_fields,
+                        self._value(issue, "custom_fields") or [],
+                    )
+                    if classification is IssueClassification.PDS
+                    else []
                 ),
                 None,
                 200,
@@ -212,52 +242,25 @@ class DemandCenterService:
         self,
         reader: RedmineReadService,
         filters: DemandFilters,
+        trackers: list[object],
     ) -> tuple[list[object], int]:
-        if not filters.text:
-            page = reader.issues_page(
-                limit=PAGE_SIZE,
-                offset=(filters.page - 1) * PAGE_SIZE,
-                project_id=filters.project_id,
-                status_id=filters.status_id or filters.status,
-                tracker_id=filters.tracker_id,
-                priority_id=filters.priority_id,
-                assigned_to_id=filters.assigned_to_id,
+        tracker_id: int | str | None = filters.tracker_id
+        if not tracker_id and filters.classification in set(IssueClassification):
+            tracker_id = self._classifier.tracker_filter(
+                IssueClassification(filters.classification),
+                trackers,
             )
-            return page.issues, page.total_count
-        return self._text_filtered_page(reader, filters)
-
-    def _text_filtered_page(
-        self,
-        reader: RedmineReadService,
-        filters: DemandFilters,
-    ) -> tuple[list[object], int]:
-        """Filtra o assunto sem depender de parâmetros não documentados da API."""
-
-        text = filters.text.casefold()
-        start = (filters.page - 1) * PAGE_SIZE
-        end = start + PAGE_SIZE
-        offset = 0
-        matches = 0
-        selected: list[object] = []
-        while True:
-            source = reader.issues_page(
-                limit=100,
-                offset=offset,
-                project_id=filters.project_id,
-                status_id=filters.status_id or filters.status,
-                tracker_id=filters.tracker_id,
-                priority_id=filters.priority_id,
-                assigned_to_id=filters.assigned_to_id,
-            )
-            for issue in source.issues:
-                if text not in str(self._value(issue, "subject") or "").casefold():
-                    continue
-                if start <= matches < end:
-                    selected.append(issue)
-                matches += 1
-            offset += len(source.issues)
-            if offset >= source.total_count or not source.issues:
-                return selected, matches
+        page = reader.issues_page(
+            limit=PAGE_SIZE,
+            offset=(filters.page - 1) * PAGE_SIZE,
+            project_id=filters.project_id,
+            status_id=filters.status_id or filters.status,
+            tracker_id=tracker_id,
+            priority_id=filters.priority_id,
+            assigned_to_id=filters.assigned_to_id,
+            subject=f"~{filters.text.strip()}" if filters.text else None,
+        )
+        return page.issues, page.total_count
 
     def _view(self, issue: object, redmine_url: str | None) -> DemandView:
         custom_fields = self._custom_fields(issue)
@@ -282,6 +285,7 @@ class DemandCenterService:
             updated_at=str(self._value(issue, "updated_on") or "Indisponível"),
             redmine_url=redmine_url,
             area=area,
+            classification=self._classifier.classify(issue).value,
         )
 
     def _custom_fields(self, issue: object) -> list[tuple[str, str]]:
@@ -307,6 +311,22 @@ class DemandCenterService:
             )
             for journal in journals
         ]
+
+    def _relations(self, issue: object) -> list[RelationView]:
+        issue_id = int(self._value(issue, "id") or 0)
+        relations: list[RelationView] = []
+        for relation in (self._value(issue, "relations") or [])[:50]:
+            first = int(self._value(relation, "issue_id") or 0)
+            second = int(self._value(relation, "issue_to_id") or 0)
+            related_id = second if first == issue_id else first
+            if related_id:
+                relations.append(
+                    RelationView(
+                        issue_id=related_id,
+                        relation_type=str(self._value(relation, "relation_type") or "relacionada"),
+                    )
+                )
+        return relations
 
     def _journal_change(self, detail: object) -> str:
         property_name = str(self._value(detail, "property") or "alteração")

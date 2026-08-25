@@ -9,11 +9,14 @@ class Reader:
     def overview(self):
         return SimpleNamespace(projects=1, users=1, trackers=1, statuses=1)
 
-    def issues(self):
-        return []
-
     def demand_options(self):
         return [SimpleNamespace(name="PDS", identifier="pds", description="Projeto")], [], []
+
+    def trackers(self):
+        return [SimpleNamespace(id=2, name="Demanda")]
+
+    def issues_page(self, **kwargs):
+        return SimpleNamespace(issues=[], total_count=0)
 
 
 def test_dashboard_renders_charts_links_and_empty_states(monkeypatch) -> None:
@@ -31,19 +34,22 @@ def test_dashboard_renders_charts_links_and_empty_states(monkeypatch) -> None:
 def test_dashboard_returns_http_200_when_redmine_fails(monkeypatch) -> None:
     class FailingReader:
         def overview(self):
-            raise RuntimeError("offline")
+            import httpx
+
+            request = httpx.Request("GET", "http://redmine/issues.json")
+            raise httpx.ConnectError("offline", request=request)
 
     monkeypatch.setattr(main, "_services", lambda: (FailingReader(), None, "http://redmine"))
     response = TestClient(main.app).get("/")
 
     assert response.status_code == 200
-    assert "Dados indisponíveis" in response.text
+    assert "Redmine indisponível" in response.text
 
 
 def test_dashboard_renders_issue_link(monkeypatch) -> None:
     class ReaderWithIssue(Reader):
-        def issues(self):
-            return [
+        def issues_page(self, **kwargs):
+            issues = [
                 SimpleNamespace(
                     id=7,
                     subject="Demanda",
@@ -53,6 +59,9 @@ def test_dashboard_renders_issue_link(monkeypatch) -> None:
                     assigned_to=None,
                 )
             ]
+            if kwargs["limit"] == 1:
+                return SimpleNamespace(issues=[], total_count=1)
+            return SimpleNamespace(issues=issues, total_count=1)
 
     monkeypatch.setattr(main, "_services", lambda: (ReaderWithIssue(), None, "http://redmine"))
     response = TestClient(main.app).get("/")

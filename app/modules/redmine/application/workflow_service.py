@@ -12,6 +12,10 @@ from app.modules.redmine.application.gate_service import (
     GateException,
     GateService,
 )
+from app.modules.redmine.application.issue_classification_service import (
+    IssueClassification,
+    IssueClassificationService,
+)
 from app.modules.redmine.application.models import Issue, IssueStatus
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.infrastructure.operational_diagnostics import operational_diagnostics
@@ -90,6 +94,10 @@ class RedmineWorkflowService:
                 "A ação solicitada não define uma transição institucional."
             )
         issue_before = self._reader.issue(issue_id)
+        if IssueClassificationService().classify(issue_before) is not IssueClassification.PDS:
+            raise WorkflowTransitionError(
+                "Este registro pertence ao legado SEMA e não recebe comandos do PDS 2.0."
+            )
         current_state = self._macro_state(issue_before)
         allowed_targets = self._transitions.get(current_state, ())
         if target_state not in allowed_targets:
@@ -97,10 +105,14 @@ class RedmineWorkflowService:
                 f"A transição de '{current_state}' para '{target_state}' não é permitida."
             )
         evaluation = self._gates.for_action(action, issue_before)
-        if evaluation is not None and not evaluation.passed and not self._gates.validate_exception(
-            evaluation,
-            gate_exception,
-            user,
+        if (
+            evaluation is not None
+            and not evaluation.passed
+            and not self._gates.validate_exception(
+                evaluation,
+                gate_exception,
+                user,
+            )
         ):
             raise GateBlockedError(evaluation)
         target = self._resolve_status(target_state, self._reader.demand_options()[2])

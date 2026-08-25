@@ -24,6 +24,9 @@ class Project(RedmineModel):
     identifier: str
     description: str | None = None
     status: int | None = None
+    parent: dict[str, object] | None = None
+    created_on: str | None = None
+    updated_on: str | None = None
 
 
 class Tracker(RedmineModel):
@@ -71,8 +74,14 @@ class ProjectDetails(RedmineModel):
     id: int
     name: str
     identifier: str
+    description: str | None = None
+    status: int | None = None
+    parent: dict[str, object] | None = None
+    created_on: str | None = None
+    updated_on: str | None = None
     trackers: list[Tracker] | None = None
     issue_custom_fields: list[ProjectCustomFieldReference] | None = None
+    enabled_modules: list[dict[str, object]] | None = None
 
 
 class ProjectMember(RedmineModel):
@@ -147,12 +156,22 @@ class Issue(RedmineModel):
     updated_on: str | None = None
     custom_fields: list[dict[str, object]] | None = None
     journals: list[dict[str, object]] | None = None
+    relations: list[dict[str, object]] | None = None
 
 
 class IssuePage(BaseModel):
     """Página de issues retornada pela API paginada do Redmine."""
 
     issues: list[Issue]
+    total_count: int
+    limit: int
+    offset: int
+
+
+class ProjectPage(BaseModel):
+    """Página do catálogo de projetos visível ao usuário da API."""
+
+    projects: list[Project]
     total_count: int
     limit: int
     offset: int

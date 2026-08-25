@@ -24,7 +24,9 @@ class Reader:
             id=issue_id,
             subject="Demanda",
             project={"name": "PDS"},
+            tracker={"id": 2, "name": "Demanda"},
             status={"name": "Nova"} if self.issue_calls == 1 else {"id": 12, "name": "Duplicada"},
+            custom_fields=[{"id": 1, "name": "Área Solicitante", "value": "CSTI"}],
         )
 
 

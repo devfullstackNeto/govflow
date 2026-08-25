@@ -92,7 +92,7 @@ def test_list_uses_paginated_combined_filters_and_preserves_query() -> None:
     assert data.previous_query and "page=1" not in data.previous_query
 
 
-def test_list_filters_subject_without_undocumented_redmine_parameter() -> None:
+def test_list_uses_server_side_subject_filter() -> None:
     class TextReader(Reader):
         def issues_page(self, **kwargs):
             self.kwargs = kwargs
@@ -112,8 +112,8 @@ def test_list_filters_subject_without_undocumented_redmine_parameter() -> None:
         "https://redmine.example",
     )
 
-    assert reader.kwargs["limit"] == 100
-    assert "subject" not in reader.kwargs
+    assert reader.kwargs["limit"] == 25
+    assert reader.kwargs["subject"] == "~demandas"
     assert data.total_count == 1
     assert data.issues[0].subject == "Portal de Demandas"
 
@@ -125,6 +125,27 @@ def test_detail_transforms_custom_fields_and_journals() -> None:
     assert detail.issue and detail.issue.custom_fields == [("Sistema", "GovFlow")]
     assert detail.issue and detail.issue.journals[0].user == "Ana"
     assert detail.issue and "status_id: 1 → 2" in detail.issue.journals[0].changes
+
+
+def test_legacy_detail_skips_pds_workflow_and_checklists() -> None:
+    class LegacyReader(Reader):
+        def issue(self, _issue_id):
+            issue = super().issue(_issue_id)
+            issue.tracker = {"id": 10_004, "name": "Tarefa [LEGADO]"}
+            issue.status = {"id": 10_001, "name": "Aberta [LEGADO]"}
+            issue.relations = [{"issue_id": 9, "issue_to_id": 12, "relation_type": "relates"}]
+            return issue
+
+    detail = DemandCenterService().detail(
+        LegacyReader(),
+        9,
+        "https://redmine.example",
+    )
+
+    assert detail.issue and detail.issue.classification == "LEGADO SEMA"
+    assert detail.workflow is None
+    assert detail.checklists == []
+    assert detail.issue and detail.issue.relations[0].issue_id == 12
 
 
 def test_list_returns_sanitized_error_when_redmine_is_unavailable() -> None:

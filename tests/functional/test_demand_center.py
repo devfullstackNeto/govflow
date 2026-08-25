@@ -12,16 +12,17 @@ def _issue(issue_id: int = 9) -> SimpleNamespace:
         id=issue_id,
         subject="Demanda real",
         project={"name": "PDS"},
-        tracker={"name": "Demanda"},
-        status={"name": "Nova"},
+        tracker={"id": 2, "name": "Demanda"},
+        status={"id": 1, "name": "Nova"},
         priority={"name": "Normal"},
         assigned_to={"name": "Ana"},
         author={"name": "Carlos"},
         created_on="2026-08-11T10:00:00Z",
         updated_on="2026-08-11T11:00:00Z",
         description="Descrição",
-        custom_fields=[],
+        custom_fields=[{"id": 1, "name": "Área Solicitante", "value": "CSTI"}],
         journals=[],
+        relations=[],
     )
 
 

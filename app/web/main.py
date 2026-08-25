@@ -54,6 +54,7 @@ from app.web.services.demand_validation_service import DemandValidationService
 from app.web.services.demand_wizard_service import DemandWizardService
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
+from app.web.services.my_work_service import MyWorkService
 from app.web.services.product_experience_service import ProductExperienceService
 from app.web.services.project_center_service import ProjectCenterService
 from app.web.services.role_experience_service import RoleExperienceService
@@ -140,26 +141,27 @@ def friendly_http_error(request: Request, error: StarletteHTTPException):
 
 def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, str | None]:
     settings = ConfigManager().load()
-    if not settings.redmine_url:
+    redmine_url = getattr(settings, "redmine_url", None)
+    if not redmine_url:
         return None, None, None
     reader = RedmineReadService(
-        RedmineProvider(RedmineClient(settings.redmine_url, settings.redmine_api_key))
+        RedmineProvider(RedmineClient(redmine_url, getattr(settings, "redmine_api_key", None)))
     )
     writer = None
     try:
         tracker_id = DemandTrackerResolver().resolve(
             reader.trackers(),
-            tracker_name=settings.redmine_tracker_name,
-            configured_id=settings.redmine_tracker_id,
+            tracker_name=getattr(settings, "redmine_tracker_name", "Demanda"),
+            configured_id=getattr(settings, "redmine_tracker_id", None),
         )
     except (DemandTrackerNotFoundError, httpx.HTTPError, KeyError, TypeError, ValueError):
         tracker_id = None
     if tracker_id is not None:
         writer = CreateDemandUseCase(
-            IssueWriter(settings.redmine_url, settings.redmine_api_key),
+            IssueWriter(redmine_url, getattr(settings, "redmine_api_key", None)),
             tracker_id,
         )
-    return reader, writer, settings.redmine_url.rstrip("/")
+    return reader, writer, redmine_url.rstrip("/")
 
 
 def _context(request: Request, **values: object) -> dict[str, object]:
@@ -436,21 +438,13 @@ def global_search(request: Request, q: str = ""):
 
 
 @app.get("/my-work")
-def my_work(request: Request, owner: str | None = None, role: str = "Validador"):
-    role_owners = {
-        "Demandante": "Ana Souza",
-        "Gestor": "Isabella Martins",
-        "Executor": "Eduardo Alves",
-        "Validador": "Fernanda Costa",
-        "Homologador": "Gabriela Santos",
-        "Administrador": "Isabella Martins",
-    }
-    owner = owner or role_owners.get(role, "Fernanda Costa")
-    data = ProductExperienceService().my_work(_governance().snapshots(), owner)
+def my_work(request: Request):
+    reader, _, _ = _services()
+    data = MyWorkService().build(reader, _current_user(request))
     return templates.TemplateResponse(
         request=request,
         name="my_work.html",
-        context=_context(request, work=data, selected_role=role),
+        context=_context(request, work=data),
     )
 
 
@@ -897,6 +891,7 @@ def demands(
     priority_id: str | None = None,
     assigned_to_id: str | None = None,
     status: str | None = None,
+    classification: str | None = None,
     page: int = 1,
 ):
     reader, _, base_url = _services()
@@ -910,6 +905,9 @@ def demands(
             priority_id=_optional_query_id(priority_id),
             assigned_to_id=_optional_query_id(assigned_to_id),
             status=status if status in {"open", "closed"} else None,
+            classification=(
+                classification if classification in {"PDS 2.0", "LEGADO SEMA"} else None
+            ),
             page=max(page, 1),
         ),
         base_url,
@@ -926,19 +924,18 @@ def demand_detail(request: Request, issue_id: int):
     reader, _, base_url = _services()
     detail = DemandCenterService().detail(reader, issue_id, base_url)
     traceability = None
-    if not detail.error:
+    is_pds = bool(detail.issue and detail.issue.classification == "PDS 2.0")
+    if not detail.error and is_pds:
         engineering = _engineering_service()
         try:
             traceability = engineering.traceability(issue_id, detail.issue.subject)
         except EnterpriseArchitectUnavailableError:
             traceability = None
-    key = _demand_key(detail.issue.subject) if detail.issue else None
+    key = _demand_key(detail.issue.subject) if detail.issue and is_pds else None
     governance = _governance().snapshot(key) if key else None
     actions = (
-        RoleExperienceService().contextual_actions(
-            _current_user(request), detail.issue.status
-        )
-        if detail.issue
+        RoleExperienceService().contextual_actions(_current_user(request), detail.issue.status)
+        if detail.issue and is_pds
         else ()
     )
     return templates.TemplateResponse(
@@ -1013,10 +1010,14 @@ def sema_project(request: Request, tab: str = "overview"):
 
 
 @app.get("/projects")
-def projects(request: Request, q: str | None = None):
+def projects(request: Request, q: str | None = None, page: int = 1):
     reader, _, base_url = _services()
-    service = ProjectCenterService()
-    center = service.filter(service.catalog(reader, base_url), q)
+    center = ProjectCenterService().catalog(
+        reader,
+        base_url,
+        query=q,
+        page=max(1, page),
+    )
     return templates.TemplateResponse(
         request=request,
         name="projects.html",

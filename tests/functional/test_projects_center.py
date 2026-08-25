@@ -7,16 +7,34 @@ from app.web import main
 
 
 class Reader:
-    projects = [
+    _projects = [
         SimpleNamespace(id=1, name="SGLA", identifier="sgla", description="Licenciamento"),
         SimpleNamespace(id=2, name="SISFLORA", identifier="sisflora", description="Flora"),
         SimpleNamespace(id=3, name="Portal SEMA", identifier="portal-sema", description="Portal"),
     ]
 
-    def demand_options(self):
-        return self.projects, [], [SimpleNamespace(name="Encerrada", is_closed=True)]
+    def projects(self):
+        return self._projects
 
-    def issues_page(self, *, limit, offset, project_id, status_id):
+    def trackers(self):
+        return [SimpleNamespace(id=1, name="Demanda")]
+
+    def project_details(self, _project_id):
+        return SimpleNamespace(enabled_modules=[])
+
+    def project_memberships(self, _project_id):
+        return []
+
+    def project_versions(self, _project_id):
+        return []
+
+    def project_categories(self, _project_id):
+        return []
+
+    def issues_page(self, **kwargs):
+        limit = kwargs["limit"]
+        offset = kwargs["offset"]
+        project_id = kwargs["project_id"]
         issues = [
             Issue.model_validate(
                 {
@@ -30,6 +48,8 @@ class Reader:
                 }
             )
         ]
+        if limit == 1:
+            issues = []
         return IssuePage(issues=issues, total_count=1, limit=limit, offset=offset)
 
 

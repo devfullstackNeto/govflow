@@ -1,0 +1,29 @@
+apiVersion: govflow/v1
+kind: AgileEligibilityPolicy
+metadata:
+  name: sema-redmine-agile
+spec:
+  categories:
+    A:
+      name: Desenvolvimento de Software
+      recommendation: eligible
+    B:
+      name: Sustentação e Evolução
+      recommendation: evaluate
+    C:
+      name: Gestão e Administrativo
+      recommendation: not_recommended
+    D:
+      name: Histórico ou Arquivado
+      recommendation: not_recommended
+    E:
+      name: Outro
+      recommendation: evaluate
+  safeguards:
+    - never_enable_automatically
+    - require_human_project_classification
+    - preserve_existing_enabled_modules
+  currently_confirmed_enabled_projects:
+    - pds
+    - projeto-sema
+    - sema-governanca-demandas-piloto

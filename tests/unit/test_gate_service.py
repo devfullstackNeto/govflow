@@ -91,3 +91,32 @@ def test_post_deployment_gates_use_receipt_and_closing_evidence() -> None:
 
     assert service.evaluate("G7", issue).passed
     assert service.evaluate("G8", issue).passed
+
+
+def test_all_institutional_gates_have_pass_and_fail_scenarios() -> None:
+    service = GateService()
+    complete = _issue(
+        journals=[{"id": 1, "notes": "Implementação concluída"}],
+        custom_fields=[
+            {"name": "Área Solicitante", "value": "CSTI"},
+            {"name": "Urgência Declarada", "value": "Alta"},
+            {"name": "Critérios de Aceite", "value": "Critério 1"},
+            {"name": "VT04 Evidências anexadas", "value": "Conforme"},
+            {"name": "Evidência de Homologação", "value": "Aceite"},
+            {"name": "Evidência de Implantação", "value": "Deploy"},
+            {"name": "Evidência de Recebimento", "value": "Termo"},
+            {"name": "Parecer Fiscal", "value": "Favorável"},
+        ],
+    )
+    incomplete = _issue(
+        subject="",
+        description=None,
+        priority=None,
+        assigned_to=None,
+        journals=[],
+        custom_fields=[],
+    )
+
+    for gate in ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"):
+        assert service.evaluate(gate, complete).passed, gate
+        assert not service.evaluate(gate, incomplete).passed, gate

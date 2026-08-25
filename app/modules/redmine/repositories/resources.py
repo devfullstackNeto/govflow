@@ -10,6 +10,7 @@ from app.modules.redmine.application.models import (
     Project,
     ProjectDetails,
     ProjectMembership,
+    ProjectPage,
     Role,
     Tracker,
     User,
@@ -31,6 +32,19 @@ class ProjectsRepository:
 
     def list(self) -> list[Project]:
         return self._client.get_projects(Project)
+
+    def page(self, *, limit: int, offset: int) -> ProjectPage:
+        page = self._client.get_projects_page(
+            Project,
+            limit=limit,
+            offset=offset,
+        )
+        return ProjectPage(
+            projects=page.items,
+            total_count=page.total_count,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def details(self, project_id: int) -> ProjectDetails:
         return self._client.get_project_details(project_id, ProjectDetails)
@@ -98,9 +112,11 @@ class IssuesRepository:
         offset: int,
         project_id: int | None = None,
         status_id: int | str | None = None,
-        tracker_id: int | None = None,
+        tracker_id: int | str | None = None,
         priority_id: int | None = None,
         assigned_to_id: int | None = None,
+        subject: str | None = None,
+        sort: str = "updated_on:desc",
     ) -> IssuePage:
         issues, total_count, response_limit, response_offset = self._client.get_issues_page(
             Issue,
@@ -111,6 +127,8 @@ class IssuesRepository:
             tracker_id=tracker_id,
             priority_id=priority_id,
             assigned_to_id=assigned_to_id,
+            subject=subject,
+            sort=sort,
         )
         return IssuePage(
             issues=issues,

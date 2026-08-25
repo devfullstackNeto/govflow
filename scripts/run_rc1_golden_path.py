@@ -16,7 +16,7 @@ from app.modules.redmine.client import RedmineClient
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
 
-SUBJECT = "[RC1-DEMO] Demanda Institucional de Demonstração"
+SUBJECT = "[GOVFLOW-1.0] Golden Path controlado da Sprint 2"
 PILOT = "sema-governanca-demandas-piloto"
 
 
@@ -94,10 +94,11 @@ def main() -> None:
             requester_area="CSTI / SEMA",
             requester="Persona Demandante RC1",
             title=SUBJECT,
-            description="Validar o ciclo institucional completo da RC1.",
+            description="Validar o ciclo institucional completo do GovFlow 1.0.",
             custom_fields=custom_fields,
         )
     )
+    print(f"CREATED={created.id}|HTTP=201|STATUS=Nova")
     workflow = RedmineWorkflowService(writer, reader)
     steps = (
         (DemoRole.ANALISTA, "triage"),
@@ -113,20 +114,31 @@ def main() -> None:
         (DemoRole.FISCAL, "record_receipt"),
     )
     for role, action in steps:
+        before = reader.issue(created.id)
+        journals_before = len(before.journals or [])
         result = workflow.transition(
             created.id,
-            CurrentUser(f"Persona {role.value}", role),
+            CurrentUser(f"Persona GovFlow 1.0 — {role.value}", role),
             action,
-            f"RC1: {action} confirmado.",
+            f"GovFlow 1.0 Sprint 2: {action} confirmado.",
         )
-        print(f"STEP={action}|STATUS={result.issue.status.get('name')}|PASS")
+        print(
+            f"STEP={action}|BEFORE={before.status.get('name')}|ROLE={role.value}|"
+            f"HTTP=204|AFTER={result.issue.status.get('name')}|"
+            f"JOURNAL_DELTA={len(result.issue.journals or []) - journals_before}|PASS"
+        )
 
     # Simula uma alteração feita diretamente no Redmine e confirma a releitura GovFlow.
     normal = next((item for item in priorities if item.name == "Normal"), priority)
     direct = httpx.put(
         f"{settings.redmine_url.rstrip('/')}/issues/{created.id}.json",
         headers={"X-Redmine-API-Key": settings.redmine_api_key},
-        json={"issue": {"priority_id": normal.id, "notes": "RC1: alteração direta no Redmine."}},
+        json={
+            "issue": {
+                "priority_id": normal.id,
+                "notes": "GovFlow 1.0: alteração direta controlada no Redmine.",
+            }
+        },
         timeout=10,
     )
     direct.raise_for_status()

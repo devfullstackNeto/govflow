@@ -37,4 +37,4 @@ Thumbs.db
 *.pyc
 *.pyo
 .pytest_cache/
-.ruff_cache/
+.ruff_cache/.coverage

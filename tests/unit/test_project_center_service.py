@@ -3,16 +3,20 @@ from types import SimpleNamespace
 import httpx
 
 from app.modules.redmine.application.models import Issue, IssuePage
-from app.web.services.project_center_service import ProjectCenterService
+from app.web.services.project_center_service import (
+    PROJECT_PAGE_SIZE,
+    ProjectCenterService,
+)
 
 
-def _issue(issue_id: int, status: str, updated_on: str) -> Issue:
+def _issue(issue_id: int, updated_on: str) -> Issue:
     return Issue.model_validate(
         {
             "id": issue_id,
             "subject": f"Demanda {issue_id}",
-            "project": {"id": 1, "name": "SGLA"},
-            "status": {"id": issue_id, "name": status},
+            "project": {"id": 2, "name": "SISFLORA"},
+            "tracker": {"id": 2, "name": "Demanda"},
+            "status": {"id": 1, "name": "Nova"},
             "updated_on": updated_on,
         }
     )
@@ -20,63 +24,115 @@ def _issue(issue_id: int, status: str, updated_on: str) -> Issue:
 
 class Reader:
     def __init__(self) -> None:
-        self.projects = [
-            SimpleNamespace(id=1, name="SGLA", identifier="sgla", description="Licenciamento"),
-            SimpleNamespace(id=2, name="SISFLORA", identifier="sisflora", description="Flora"),
+        self._projects = [
+            SimpleNamespace(
+                id=1,
+                name="SGLA",
+                identifier="sgla",
+                description="Licenciamento",
+                status=1,
+                parent=None,
+                updated_on=None,
+            ),
+            SimpleNamespace(
+                id=2,
+                name="SISFLORA",
+                identifier="sisflora",
+                description="Flora",
+                status=1,
+                parent=None,
+                updated_on=None,
+            ),
+            SimpleNamespace(
+                id=3,
+                name="Módulo Flora",
+                identifier="modulo-flora",
+                description="Subprojeto",
+                status=1,
+                parent={"id": 2, "name": "SISFLORA"},
+                updated_on=None,
+            ),
         ]
-        self.pages = {
-            1: [
-                _issue(1, "Em Execução", "2026-08-15T10:00:00Z"),
-                _issue(2, "Bloqueada", "2026-08-15T11:00:00Z"),
-                _issue(3, "Encerrada", "2026-08-14T11:00:00Z"),
-            ],
-            2: [_issue(4, "Em Homologação", "2026-08-15T09:00:00Z")],
-        }
+        self.issue_calls: list[dict[str, object]] = []
 
-    def demand_options(self):
-        statuses = [
-            SimpleNamespace(name="Nova", is_closed=False),
-            SimpleNamespace(name="Encerrada", is_closed=True),
-        ]
-        return self.projects, [], statuses
+    def projects(self):
+        return self._projects
 
-    def issues_page(self, *, limit, offset, project_id, status_id):
-        assert status_id == "*"
-        issues = self.pages[project_id][offset : offset + limit]
+    def trackers(self):
+        return [SimpleNamespace(id=2, name="Demanda")]
+
+    def project_details(self, _project_id):
+        return SimpleNamespace(enabled_modules=[{"name": "agile"}])
+
+    def project_memberships(self, _project_id):
+        return [SimpleNamespace(id=1)]
+
+    def project_versions(self, _project_id):
+        return [SimpleNamespace(id=1)]
+
+    def project_categories(self, _project_id):
+        return []
+
+    def issues_page(self, **kwargs):
+        self.issue_calls.append(kwargs)
+        status = kwargs["status_id"]
+        tracker = kwargs.get("tracker_id")
+        total = 7 if status == "*" else 5 if status == "open" else 2
+        if tracker:
+            total = 3
+        issues = [_issue(4, "2026-08-15T09:00:00Z")] if kwargs["limit"] == 20 else []
         return IssuePage(
             issues=issues,
-            total_count=len(self.pages[project_id]),
-            limit=limit,
-            offset=offset,
+            total_count=total,
+            limit=kwargs["limit"],
+            offset=kwargs["offset"],
         )
 
 
-def test_catalog_keeps_all_visible_projects_and_aggregates_real_issues() -> None:
-    center = ProjectCenterService().catalog(Reader(), "http://redmine")
+def test_catalog_paginates_without_issue_n_plus_one() -> None:
+    reader = Reader()
+    reader._projects *= PROJECT_PAGE_SIZE
 
-    assert [project.identifier for project in center.projects] == ["sgla", "sisflora"]
-    assert center.projects[0].total_demands == 3
-    assert center.projects[0].open_demands == 2
-    assert center.projects[0].in_execution == 1
-    assert center.projects[0].blocked == 1
-    assert center.projects[1].in_homologation == 1
-    assert center.projects[1].redmine_url == "http://redmine/projects/sisflora"
+    center = ProjectCenterService().catalog(reader, "http://redmine", page=2)
+
+    assert center.page == 2
+    assert center.total_pages == 3
+    assert len(center.projects) == PROJECT_PAGE_SIZE
+    assert center.projects[0].total_demands is None
+    assert reader.issue_calls == []
 
 
-def test_detail_selects_one_project_without_changing_catalog_contract() -> None:
+def test_catalog_searches_real_visible_projects() -> None:
+    center = ProjectCenterService().catalog(
+        Reader(),
+        "http://redmine",
+        query="sisflora",
+    )
+
+    assert [project.identifier for project in center.projects] == ["sisflora"]
+    assert center.total_count == 1
+
+
+def test_detail_uses_limited_counts_and_detects_hierarchy_and_agile() -> None:
     reader = Reader()
 
     detail = ProjectCenterService().detail(reader, "sisflora", "http://redmine")
 
     assert detail is not None
-    assert detail.project.name == "SISFLORA"
+    assert detail.project.total_demands == 7
+    assert detail.project.open_demands == 5
+    assert detail.project.closed_demands == 2
+    assert detail.project.pds_demands == 3
+    assert detail.project.legacy_demands == 4
     assert [issue.id for issue in detail.issues] == [4]
-    assert [project.name for project in reader.projects] == ["SGLA", "SISFLORA"]
+    assert [project.identifier for project in detail.subprojects] == ["modulo-flora"]
+    assert detail.agile_enabled
+    assert len(reader.issue_calls) == 4
 
 
 def test_catalog_returns_friendly_state_when_redmine_is_unavailable() -> None:
     class UnavailableReader:
-        def demand_options(self):
+        def projects(self):
             request = httpx.Request("GET", "http://redmine/projects.json")
             raise httpx.ConnectError("offline", request=request)
 

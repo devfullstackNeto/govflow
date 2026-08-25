@@ -41,6 +41,9 @@
     <label>Situação
       <select name="status"><option value="">Todas</option><option value="open"{% if center.filters.status == 'open' %} selected{% endif %}>Abertas</option><option value="closed"{% if center.filters.status == 'closed' %} selected{% endif %}>Encerradas</option></select>
     </label>
+    <label>Origem do registro
+      <select name="classification"><option value="">PDS e legado</option><option value="PDS 2.0"{% if center.filters.classification == 'PDS 2.0' %} selected{% endif %}>PDS 2.0</option><option value="LEGADO SEMA"{% if center.filters.classification == 'LEGADO SEMA' %} selected{% endif %}>Legado SEMA</option></select>
+    </label>
   </div>
   <div class="filter-actions"><button type="submit">Aplicar filtros</button><button type="button" class="button-secondary" data-save-filter>Salvar filtro</button><button type="button" class="button-secondary" data-load-filter>Usar filtro salvo</button><a class="button button-secondary" href="/demands">Limpar filtros</a><span role="status" data-filter-status></span></div>
 </form>
@@ -48,10 +51,11 @@
 <p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>
 {% if center.issues %}
 <div class="table-scroll demand-table"><table>
-  <thead><tr><th>ID</th><th>Título</th><th>Projeto</th><th>Etapa</th><th>Prioridade</th><th>Responsável</th><th>Área</th><th>Atualização</th><th>Ações</th></tr></thead>
+  <thead><tr><th>ID</th><th>Título</th><th>Origem</th><th>Projeto</th><th>Etapa</th><th>Prioridade</th><th>Responsável</th><th>Área</th><th>Atualização</th><th>Ações</th></tr></thead>
   <tbody>{% for issue in center.issues %}<tr>
     <td><a class="issue-id" href="/demands/{{ issue.id }}">#{{ issue.id }}</a></td>
     <td><a href="/demands/{{ issue.id }}">{{ issue.subject }}</a></td>
+    <td><span class="badge{% if issue.classification == 'LEGADO SEMA' %} badge-legacy{% endif %}">{{ issue.classification }}</span></td>
     <td>{{ issue.project }}</td>
     <td><span class="badge demand-status-badge">{{ issue.status }}</span></td>
     <td><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>

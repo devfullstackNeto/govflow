@@ -1,9 +1,12 @@
 """Cliente HTTP que permite exclusivamente requisições GET ao Redmine."""
 
+from collections.abc import Mapping
 from typing import TypeVar
 
 import httpx
 from pydantic import BaseModel
+
+from app.modules.redmine.client.pagination import RedminePage, RedminePaginator, Scalar
 
 Model = TypeVar("Model", bound=BaseModel)
 
@@ -24,6 +27,7 @@ class RedmineClient:
             timeout=10,
         )
         self._api_version: str | None = None
+        self._paginator = RedminePaginator(self._client, self._observe_response)
 
     @property
     def api_version(self) -> str | None:
@@ -37,13 +41,28 @@ class RedmineClient:
     def get_projects(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/projects.json", "projects", model)
 
+    def get_projects_page(
+        self,
+        model: type[Model],
+        *,
+        limit: int,
+        offset: int,
+    ) -> RedminePage[Model]:
+        return self._paginator.page(
+            "/projects.json",
+            "projects",
+            model,
+            limit=limit,
+            offset=offset,
+        )
+
     def get_project_details(self, project_id: int, model: type[Model]) -> Model:
         response = self._client.get(
             f"/projects/{project_id}.json",
-            params={"include": "trackers,issue_custom_fields"},
+            params={"include": "trackers,issue_custom_fields,enabled_modules"},
         )
         response.raise_for_status()
-        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
+        self._observe_response(response)
         return model.model_validate(response.json()["project"])
 
     def get_project_memberships(self, project_id: int, model: type[Model]) -> list[Model]:
@@ -97,43 +116,47 @@ class RedmineClient:
         offset: int,
         project_id: int | None = None,
         status_id: int | str | None = None,
-        tracker_id: int | None = None,
+        tracker_id: int | str | None = None,
         priority_id: int | None = None,
         assigned_to_id: int | None = None,
+        subject: str | None = None,
+        sort: str = "updated_on:desc",
     ) -> tuple[list[Model], int, int, int]:
         """Obtém uma única página para evitar carregar todas as issues."""
 
-        params: dict[str, int | str] = {"limit": limit, "offset": offset}
         filters = {
             "project_id": project_id,
             "status_id": status_id,
             "tracker_id": tracker_id,
             "priority_id": priority_id,
             "assigned_to_id": assigned_to_id,
-            "sort": "updated_on:desc",
+            "subject": subject,
+            "sort": sort,
         }
-        params.update({key: value for key, value in filters.items() if value is not None})
-        response = self._client.get("/issues.json", params=params)
-        response.raise_for_status()
-        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
-        payload = response.json()
-        values = payload.get("issues", [])
-        if not isinstance(values, list):
-            raise ValueError("A resposta de /issues.json não contém uma coleção 'issues'.")
-        issues = [model.model_validate(value) for value in values]
+        page = self._paginator.page(
+            "/issues.json",
+            "issues",
+            model,
+            limit=limit,
+            offset=offset,
+            params=filters,
+        )
         return (
-            issues,
-            self._integer(payload.get("total_count"), len(issues)),
-            self._integer(payload.get("limit"), limit),
-            self._integer(payload.get("offset"), offset),
+            page.items,
+            page.total_count,
+            page.limit,
+            page.offset,
         )
 
     def get_issue(self, issue_id: int, model: type[Model]) -> Model:
         """Consulta uma issue com journals, exclusivamente por GET."""
 
-        response = self._client.get(f"/issues/{issue_id}.json", params={"include": "journals"})
+        response = self._client.get(
+            f"/issues/{issue_id}.json",
+            params={"include": "journals,relations"},
+        )
         response.raise_for_status()
-        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
+        self._observe_response(response)
         return model.model_validate(response.json()["issue"])
 
     def get_plugins(self, model: type[Model]) -> list[Model] | None:
@@ -151,26 +174,9 @@ class RedmineClient:
         endpoint: str,
         key: str,
         model: type[Model],
-        query: dict[str, int | None] | None = None,
+        query: Mapping[str, Scalar | None] | None = None,
     ) -> list[Model]:
-        offset = 0
-        result: list[Model] = []
-        while True:
-            params = {"limit": 100, "offset": offset}
-            params.update({key: value for key, value in (query or {}).items() if value is not None})
-            response = self._client.get(endpoint, params=params)
-            response.raise_for_status()
-            self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)
-            payload = response.json()
-            values = payload.get(key, [])
-            if not isinstance(values, list):
-                raise ValueError(f"A resposta de {endpoint} não contém uma coleção '{key}'.")
-            result.extend(model.model_validate(value) for value in values)
-            total = payload.get("total_count", len(result))
-            if not isinstance(total, int) or len(result) >= total or not values:
-                return result
-            offset += len(values)
+        return self._paginator.all(endpoint, key, model, params=query)
 
-    @staticmethod
-    def _integer(value: object, default: int) -> int:
-        return value if isinstance(value, int) else default
+    def _observe_response(self, response: httpx.Response) -> None:
+        self._api_version = response.headers.get("X-Redmine-API-Version", self._api_version)

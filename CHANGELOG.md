@@ -5,6 +5,29 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-08-25
+
+### Added
+
+- Paginação defensiva centralizada para coleções da API Redmine.
+- Classificação declarativa e segura entre PDS 2.0 e legado SEMA.
+- Filtro PDS/Legado, relações read-only e fila Meu Trabalho baseada no Redmine.
+- Política declarativa de elegibilidade Agile, sem ativação automática.
+- Golden Path GovFlow 1.0 real na issue controlada #16999.
+
+### Changed
+
+- Central de Projetos paginada e livre do N+1 de issues por projeto.
+- Project 360 baseado em contagens server-side e atividade recente limitada.
+- Dashboard com totais exatos via `total_count` e amostras analíticas declaradas.
+- Issues legadas deixam de receber workflow, Gates, checklists ou comandos PDS.
+
+### Validation
+
+- G1–G8 com cenários PASS e FAIL.
+- GovFlow → Redmine e Redmine → GovFlow confirmados no ambiente consolidado.
+- 203 testes aprovados, 1 teste opt-in ignorado e cobertura de 85%.
+
 ### RC1 — Polimento pós-homologação
 
 - Central de Projetos read-only baseada no catálogo real visível em

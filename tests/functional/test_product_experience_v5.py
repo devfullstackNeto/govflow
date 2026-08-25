@@ -9,7 +9,7 @@ def test_my_work_has_role_based_operational_queues():
     response = client.get("/my-work?role=Validador")
     assert response.status_code == 200
     assert "Meu Trabalho" in response.text
-    assert "Fernanda Costa" in response.text
+    assert "Precisa da minha ação" in response.text
     assert "Itens atribuídos" in response.text
     assert "Aguardando atuação" in response.text
 

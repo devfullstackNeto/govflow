@@ -1,11 +1,20 @@
 # GovFlow
 
-> Release atual: `0.9.0rc1`. O polimento pós-homologação mantém o PDS 2.0 e o
+> Release atual: `1.0.0`. O GovFlow opera sobre o Redmine SEMA consolidado, preservando
+> o PDS 2.0 e o
 > Redmine como fontes oficiais. A Central de Projetos em `/projects` lista todos
 > os projetos visíveis retornados por `/projects.json`; o projeto selecionado para
 > a demonstração não substitui esse catálogo.
 
-## GovFlow 0.9.0-rc1
+## GovFlow 1.0.0
+
+A versão 1.0 acrescenta paginação central da API Redmine, distinção segura entre PDS 2.0
+e legado SEMA, Central de Projetos paginada sem N+1, Project 360 com consultas limitadas,
+Dashboard com contagens server-side e Meu Trabalho baseado em filas reais. O Golden Path
+foi homologado na issue controlada #16999. Consulte o
+[relatório de prontidão](docs/homologation/govflow_1_0_readiness.md).
+
+## Baseline 0.9.0-rc1
 
 A RC1 reúne Clean Architecture, Portal institucional, Wizard de Demandas, PDS 2.0,
 RBAC, gates e integração bidirecional com o Redmine piloto. O Enterprise Architect

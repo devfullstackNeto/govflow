@@ -1,0 +1,40 @@
+apiVersion: govflow/v1
+kind: IssueClassificationPolicy
+metadata:
+  name: sema-pds-2-issue-classification
+spec:
+  legacy_catalog_min_id: 10000
+  legacy_name_marker: "[LEGADO]"
+  pds_trackers:
+    - Tarefa
+    - Demanda
+    - Requisito
+    - História de Usuário
+    - Defeito
+  pds_statuses:
+    - Nova
+    - Em Triagem
+    - Em Análise
+    - Priorizada
+    - Planejada
+    - Em Execução
+    - Em Validação Técnica
+    - Em Homologação
+    - Pronta para Implantação
+    - Implantada
+    - Em Recebimento
+    - Encerrada
+    - Em Complementação
+    - Em Correção
+    - Bloqueada
+    - Suspensa
+    - Rejeitada
+    - Cancelada
+    - Duplicada
+  pds_field_markers:
+    - Área Solicitante
+    - Urgência Declarada
+    - Critérios de Aceite
+    - Evidência de Implantação
+    - Evidência de Recebimento
+    - Parecer Fiscal

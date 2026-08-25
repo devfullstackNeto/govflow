@@ -125,9 +125,7 @@ class RoleExperienceService:
             primary_action_url=action_url,
             can_create_demand=authorization.can(user, "create_demand"),
             show_my_work=user.role is not DemoRole.DEMANDANTE,
-            demands_label="Minhas Demandas"
-            if user.role is DemoRole.DEMANDANTE
-            else "Demandas",
+            demands_label="Minhas Demandas" if user.role is DemoRole.DEMANDANTE else "Demandas",
             show_projects=user.role is not DemoRole.DEMANDANTE,
             show_governance=user.role is DemoRole.ANALISTA
             or authorization.can(user, "view_governance"),
@@ -150,9 +148,7 @@ class RoleExperienceService:
             focus_statuses=self._FOCUS[user.role],
         )
 
-    def contextual_actions(
-        self, user: CurrentUser, status: str
-    ) -> tuple[ContextualAction, ...]:
+    def contextual_actions(self, user: CurrentUser, status: str) -> tuple[ContextualAction, ...]:
         """Retorna somente ações compatíveis com o estado e o RBAC existentes."""
 
         candidates = {
@@ -171,9 +167,7 @@ class RoleExperienceService:
                 ("reject", "Rejeitar", "Encerrar por inviabilidade", True),
             ),
             "Priorizada": (("plan", "Autorizar planejamento", "Planejar execução", False),),
-            "Planejada": (
-                ("start_execution", "Iniciar execução", "Assumir o trabalho", False),
-            ),
+            "Planejada": (("start_execution", "Iniciar execução", "Assumir o trabalho", False),),
             "Em Execução": (
                 ("send_to_validation", "Enviar para validação", "Concluir entrega", False),
                 ("block", "Registrar bloqueio", "Informar impedimento", True),

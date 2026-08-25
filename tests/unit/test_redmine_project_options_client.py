@@ -7,7 +7,7 @@ from app.modules.redmine.client import RedmineClient
 def test_client_reads_project_details_and_memberships() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/projects/1.json":
-            assert request.url.params["include"] == "trackers,issue_custom_fields"
+            assert request.url.params["include"] == ("trackers,issue_custom_fields,enabled_modules")
             return httpx.Response(
                 200,
                 json={
