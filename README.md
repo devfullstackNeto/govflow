@@ -14,6 +14,14 @@ Dashboard com contagens server-side e Meu Trabalho baseado em filas reais. O Gol
 foi homologado na issue controlada #16999. Consulte o
 [relatório de prontidão](docs/homologation/govflow_1_0_readiness.md).
 
+### Ciclo documental até homologação
+
+O detalhe da demanda reúne formulários institucionais declarativos, checklists VT01–VT10
+e H01–H06, journals, documentos PDF versionados e evidências externas. O GovFlow gera e
+organiza; o Redmine permanece como fonte oficial e preserva cada anexo. Consulte o
+[relatório do ciclo completo](docs/homologation/sema_full_cycle_readiness.md) e o
+[roteiro de demonstração](docs/demo/sema_final_demo.md).
+
 ## Baseline 0.9.0-rc1
 
 A RC1 reúne Clean Architecture, Portal institucional, Wizard de Demandas, PDS 2.0,

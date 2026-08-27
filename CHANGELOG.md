@@ -5,6 +5,30 @@ Todas as mudanças relevantes serão documentadas neste arquivo, seguindo
 
 ## [Unreleased]
 
+### Added
+
+- Oito documentos institucionais do registro à homologação, com visualização web,
+  impressão, PDF, anexo nativo no Redmine e versionamento sem sobrescrita.
+- Formulários declarativos por etapa, decisões em journals e checklists VT01–VT10 e
+  H01–H06 integrados ao fluxo já governado por RBAC e gates.
+- Upload seguro de evidências externas para o Redmine, com limite de tamanho e lista
+  explícita de extensões permitidas.
+- Adapter HTTP opcional para Enterprise Architect, mantendo estados distintos de
+  demonstração, integração real e indisponibilidade.
+
+### Changed
+
+- Central de Demandas mantém filtros acessíveis mesmo quando o Redmine está
+  temporariamente indisponível.
+- Detalhe da demanda separa documentos institucionais, versões substituídas e anexos
+  externos sem criar persistência paralela.
+
+### Validation
+
+- Validações automatizadas de PDF, versionamento, formulários, anexos e segurança.
+- Golden Path real desta rodada pendente por indisponibilidade do Redmine local,
+  registrada sem evidência simulada no relatório de prontidão.
+
 ## [1.0.0] - 2026-08-25
 
 ### Added

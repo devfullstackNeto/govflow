@@ -1,0 +1,126 @@
+apiVersion: govflow/v1
+kind: InstitutionalProcessForms
+metadata:
+  name: sema-demand-lifecycle
+spec:
+  forms:
+    triage:
+      title: Início da Triagem
+      document: null
+      fields:
+        - {key: responsible, label: Responsável pela triagem, type: text, required: true}
+        - {key: observations, label: Observações iniciais, type: textarea, required: false}
+    analyze:
+      title: Formulário de Triagem
+      document: triage-record
+      fields:
+        - {key: completeness, label: Completude da demanda, type: choice, options: [Conforme, Não conforme], required: true}
+        - {key: clarity, label: Clareza do problema, type: choice, options: [Conforme, Não conforme], required: true}
+        - {key: requester_identified, label: Solicitante identificado, type: choice, options: [Conforme, Não conforme], required: true}
+        - {key: correct_project, label: Projeto correto, type: choice, options: [Conforme, Não conforme], required: true}
+        - {key: demand_type, label: Tipo da demanda, type: text, required: true}
+        - {key: requester_area, label: Área solicitante, type: text, required: true, custom_field: Área Solicitante}
+        - {key: evidence, label: Evidências verificadas, type: textarea, required: false}
+        - {key: complement, label: Necessidade de complementação, type: choice, options: [Não, Sim], required: true}
+        - {key: classification, label: Classificação inicial, type: text, required: true}
+        - {key: responsible, label: Responsável pela triagem, type: text, required: true}
+        - {key: decision, label: Decisão, type: choice, options: [Apta para análise, Solicitar complementação, Rejeitar ou cancelar], required: true}
+        - {key: observations, label: Observações, type: textarea, required: false}
+    prioritize:
+      title: Análise e Refinamento
+      document: analysis-report
+      fields:
+        - {key: refined_problem, label: Problema refinado, type: textarea, required: true}
+        - {key: refined_objective, label: Objetivo refinado, type: textarea, required: true, custom_field: Objetivo}
+        - {key: audience, label: Público beneficiado, type: text, required: true}
+        - {key: benefit, label: Benefício, type: textarea, required: true, custom_field: Benefício Esperado}
+        - {key: justification, label: Justificativa, type: textarea, required: true}
+        - {key: acceptance_criteria, label: Critérios de aceite, type: textarea, required: true, custom_field: Critérios de Aceite}
+        - {key: scope, label: Escopo inicial, type: textarea, required: true}
+        - {key: out_of_scope, label: Fora do escopo, type: textarea, required: false}
+        - {key: dependencies, label: Dependências, type: textarea, required: false}
+        - {key: restrictions, label: Restrições e premissas, type: textarea, required: false}
+        - {key: technical_context, label: Impacto técnico e integrações, type: textarea, required: false}
+        - {key: security, label: Segurança e dados pessoais, type: textarea, required: false}
+        - {key: risk, label: Risco e criticidade, type: text, required: true}
+        - {key: recommendation, label: Recomendação técnica, type: textarea, required: true}
+        - {key: responsible, label: Responsável pela análise, type: text, required: true}
+    plan:
+      title: Priorização Institucional
+      document: prioritization-opinion
+      fields:
+        - {key: final_priority, label: Prioridade final, type: text, required: true}
+        - {key: urgency, label: Urgência, type: text, required: true, custom_field: Urgência Declarada}
+        - {key: impact, label: Impacto, type: textarea, required: true}
+        - {key: risk, label: Risco, type: textarea, required: true}
+        - {key: benefit, label: Benefício, type: textarea, required: true}
+        - {key: alignment, label: Alinhamento institucional, type: textarea, required: true}
+        - {key: dependencies, label: Dependências, type: textarea, required: false}
+        - {key: justification, label: Justificativa da priorização, type: textarea, required: true}
+        - {key: decision, label: Decisão, type: choice, options: [Priorizar, Manter em backlog, Não priorizar], required: true}
+        - {key: responsible, label: Responsável pela decisão, type: text, required: true}
+    start_execution:
+      title: Planejamento da Execução
+      document: service-plan
+      fields:
+        - {key: responsible, label: Responsável, type: text, required: true}
+        - {key: team, label: Equipe, type: text, required: false}
+        - {key: start_date, label: Previsão de início, type: date, required: true}
+        - {key: due_date, label: Previsão de término, type: date, required: true}
+        - {key: release, label: Versão ou release, type: text, required: false}
+        - {key: contract, label: Contrato ou ordem de serviço, type: text, required: false}
+        - {key: strategy, label: Estratégia de execução, type: textarea, required: true}
+        - {key: acceptance_criteria, label: Critérios de aceite, type: textarea, required: true, custom_field: Critérios de Aceite}
+        - {key: dependencies, label: Dependências e riscos, type: textarea, required: false}
+        - {key: agile_reference, label: Backlog, sprint ou versão Agile, type: text, required: false}
+    send_to_validation:
+      title: Conclusão da Execução
+      document: technical-delivery
+      fields:
+        - {key: execution_summary, label: Resumo do que foi executado, type: textarea, required: true}
+        - {key: delivered_items, label: Itens entregues, type: textarea, required: true}
+        - {key: evidence, label: Evidências técnicas, type: textarea, required: true}
+        - {key: release, label: Versão, build ou release, type: text, required: true}
+        - {key: artifacts, label: Scripts e artefatos, type: textarea, required: false}
+        - {key: pending, label: Pendências e riscos conhecidos, type: textarea, required: false}
+        - {key: responsible, label: Executor responsável, type: text, required: true}
+    technical_validate:
+      title: Validação Técnica
+      document: technical-validation-opinion
+      fields:
+        - {key: VT01, label: VT01 - Escopo entregue conferido, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT01 Requisitos implementados}
+        - {key: VT02, label: VT02 - Critérios técnicos atendidos, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT02 Crit. aceite técnico}
+        - {key: VT03, label: VT03 - Testes executados, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT03 Testes executados}
+        - {key: VT04, label: VT04 - Evidências anexadas, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT04 Evidências anexadas}
+        - {key: VT05, label: VT05 - Segurança verificada, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT05 Sem defeito crítico}
+        - {key: VT06, label: VT06 - Dados e integrações verificados, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT06 Documentação técnica}
+        - {key: VT07, label: VT07 - Desempenho verificado, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT07 Rastreabilidade}
+        - {key: VT08, label: VT08 - Documentação conferida, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT08 Segurança aplicável}
+        - {key: VT09, label: VT09 - Pendências registradas, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT09 RNFs avaliados}
+        - {key: VT10, label: VT10 - Entrega apta para homologação, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT10 Pendências registradas}
+        - {key: evidence, label: Evidências e referências, type: textarea, required: true, custom_field: Evidência de Homologação}
+        - {key: reservations, label: Ressalvas, type: textarea, required: false, custom_field: VT Observações}
+        - {key: decision, label: Decisão, type: choice, options: [Aprovar validação, Aprovar com ressalva, Devolver para correção], required: true}
+        - {key: responsible, label: Validador responsável, type: text, required: true, custom_field: VT Responsável}
+        - {key: validation_date, label: Data da validação, type: date, required: true, custom_field: VT Data}
+    homologate:
+      title: Homologação Funcional
+      document: homologation-term
+      fields: &homologation_fields
+        - {key: H01, label: H01 - Resultado funcional conferido, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H01 Funcionalidade conferida}
+        - {key: H02, label: H02 - Critérios de aceite atendidos, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H02 Crit. aceite funcional}
+        - {key: H03, label: H03 - Fluxo de negócio validado, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H03 Comportamento validado}
+        - {key: H04, label: H04 - Evidências conferidas, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H04 Evidências analisadas}
+        - {key: H05, label: H05 - Usuários ou área consultados, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H05 Pendências conhecidas}
+        - {key: H06, label: H06 - Entrega apta para implantação, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: H06 Aceite da área}
+        - {key: delivered_scope, label: Escopo entregue, type: textarea, required: true}
+        - {key: release, label: Versão entregue, type: text, required: true}
+        - {key: evidence, label: Evidências, type: textarea, required: true, custom_field: Evidência de Homologação}
+        - {key: decision, label: Resultado, type: choice, options: [Homologada, Homologada com ressalvas, Devolvida], required: true}
+        - {key: reservations, label: Ressalvas, type: textarea, required: false, custom_field: H Observações}
+        - {key: responsible, label: Responsável pela homologação, type: text, required: true, custom_field: H Responsável}
+        - {key: homologation_date, label: Data da homologação, type: date, required: true, custom_field: H Data}
+    homologate_with_reservation:
+      title: Homologação com Ressalvas
+      document: homologation-term
+      fields: *homologation_fields

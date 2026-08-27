@@ -1,0 +1,220 @@
+openapi: 3.1.0
+info:
+  title: GovFlow Enterprise Architect Integration Agent
+  version: 1.0.0
+  description: Contrato entre o GovFlow e o agente Windows; COM nunca é exposto na rede.
+servers:
+  - url: https://ea-agent.sema.internal/v1
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: Estado do Agent, EA e repositório.
+          content:
+            application/vnd.govflow.ea.v1+json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /projects:
+    get:
+      operationId: listProjects
+      responses:
+        "200":
+          description: Projetos visíveis para a identidade técnica configurada.
+  /packages/{id}:
+    get:
+      operationId: getPackage
+      parameters:
+        - $ref: "#/components/parameters/StableId"
+      responses:
+        "200":
+          description: Pacote por identificador estável.
+        "404":
+          $ref: "#/components/responses/Error"
+  /elements/{id}:
+    get:
+      operationId: getElement
+      parameters:
+        - $ref: "#/components/parameters/StableId"
+      responses:
+        "200":
+          description: Elemento por identificador estável.
+        "404":
+          $ref: "#/components/responses/Error"
+  /demands/{redmine_issue_id}/engineering:
+    get:
+      operationId: demandTraceability
+      parameters:
+        - $ref: "#/components/parameters/RedmineIssueId"
+      responses:
+        "200":
+          description: Correlações da demanda, sem duplicar o conteúdo integral do EA.
+          content:
+            application/vnd.govflow.ea.v1+json:
+              schema:
+                $ref: "#/components/schemas/Traceability"
+  /demands/{redmine_issue_id}/engineering/context:
+    post:
+      operationId: ensureDemandContext
+      parameters:
+        - $ref: "#/components/parameters/RedmineIssueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DemandContext"
+      responses:
+        "200":
+          description: Contexto idempotente já existente.
+        "201":
+          description: Contexto criado.
+        "409":
+          $ref: "#/components/responses/Error"
+  /requirements:
+    post:
+      operationId: ensureRequirement
+      requestBody:
+        $ref: "#/components/requestBodies/Artifact"
+      responses:
+        "200":
+          description: Requisito idempotente.
+        "201":
+          description: Requisito criado.
+  /use-cases:
+    post:
+      operationId: ensureUseCase
+      requestBody:
+        $ref: "#/components/requestBodies/Artifact"
+      responses:
+        "200":
+          description: Caso de uso idempotente.
+        "201":
+          description: Caso de uso criado.
+  /business-rules:
+    post:
+      operationId: ensureBusinessRule
+      requestBody:
+        $ref: "#/components/requestBodies/Artifact"
+      responses:
+        "200":
+          description: Regra de negócio idempotente.
+        "201":
+          description: Regra de negócio criada.
+  /non-functional-requirements:
+    post:
+      operationId: ensureNonFunctionalRequirement
+      requestBody:
+        $ref: "#/components/requestBodies/Artifact"
+      responses:
+        "200":
+          description: Requisito não funcional idempotente.
+        "201":
+          description: Requisito não funcional criado.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    StableId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    RedmineIssueId:
+      name: redmine_issue_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  requestBodies:
+    Artifact:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ArtifactInput"
+  responses:
+    Error:
+      description: Erro estruturado e sanitizado.
+      content:
+        application/vnd.govflow.ea.v1+json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Health:
+      type: object
+      required: [status, detail]
+      properties:
+        status:
+          enum: [ONLINE, DEGRADADO, INDISPONÍVEL]
+        detail:
+          type: string
+        ea_version:
+          type: string
+        repository:
+          type: string
+    DemandContext:
+      type: object
+      required: [redmine_issue_id, title]
+      properties:
+        redmine_issue_id:
+          type: integer
+        title:
+          type: string
+    Package:
+      type: object
+      required: [external_id, name]
+      properties:
+        external_id:
+          type: string
+        name:
+          type: string
+    ArtifactInput:
+      type: object
+      required: [package_id, external_id, name, redmine_issue_id]
+      properties:
+        package_id:
+          type: string
+        external_id:
+          type: string
+        name:
+          type: string
+        redmine_issue_id:
+          type: integer
+    Artifact:
+      allOf:
+        - $ref: "#/components/schemas/ArtifactInput"
+        - type: object
+          required: [kind]
+          properties:
+            kind:
+              type: string
+    Traceability:
+      type: object
+      required: [package, artifacts]
+      properties:
+        package:
+          $ref: "#/components/schemas/Package"
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artifact"
+    Error:
+      type: object
+      required: [code, message, correlation_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlation_id:
+          type: string
+        retryable:
+          type: boolean

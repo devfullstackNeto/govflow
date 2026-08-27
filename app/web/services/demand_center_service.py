@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from math import ceil
 from urllib.parse import urlencode
@@ -17,6 +18,10 @@ from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.checklist_progress_service import (
     ChecklistProgress,
     ChecklistProgressService,
+)
+from app.web.services.process_document_service import (
+    ProcessDocumentService,
+    ProcessDocumentView,
 )
 from app.web.services.workflow_progress_service import WorkflowProgress, WorkflowProgressService
 
@@ -86,11 +91,23 @@ class RelationView:
 
 
 @dataclass(frozen=True)
+class AttachmentView:
+    id: int
+    filename: str
+    filesize: int | None
+    content_type: str | None
+    content_url: str | None
+    created_at: str
+    author: str
+
+
+@dataclass(frozen=True)
 class DemandDetailView(DemandView):
     description: str
     custom_fields: list[tuple[str, str]]
     journals: list[JournalView]
     relations: list[RelationView]
+    attachments: list[AttachmentView]
 
 
 @dataclass(frozen=True)
@@ -124,6 +141,7 @@ class DemandDetailData:
     issue: DemandDetailView | None
     workflow: WorkflowProgress | None
     checklists: list[ChecklistProgress]
+    documents: tuple[ProcessDocumentView, ...]
     error: str | None
     status_code: int
 
@@ -172,7 +190,7 @@ class DemandCenterService:
         redmine_url: str | None,
     ) -> DemandDetailData:
         if reader is None:
-            return DemandDetailData(None, None, [], "Redmine não configurado.", 503)
+            return DemandDetailData(None, None, [], (), "Redmine não configurado.", 503)
         try:
             issue = reader.issue(issue_id)
             classification = self._classifier.classify(issue)
@@ -191,6 +209,7 @@ class DemandCenterService:
                     custom_fields=self._custom_fields(issue),
                     journals=self._journals(issue),
                     relations=self._relations(issue),
+                    attachments=self._attachments(issue),
                 ),
                 (
                     WorkflowProgressService().build(issue, statuses)
@@ -205,12 +224,16 @@ class DemandCenterService:
                     if classification is IssueClassification.PDS
                     else []
                 ),
+                ProcessDocumentService().catalog(
+                    issue,
+                    legacy=classification is not IssueClassification.PDS,
+                ),
                 None,
                 200,
             )
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 404:
-                return DemandDetailData(None, None, [], "Demanda não encontrada.", 404)
+                return DemandDetailData(None, None, [], (), "Demanda não encontrada.", 404)
             LOGGER.warning(
                 "Falha sanitizada ao consultar detalhe de demanda: HTTP %s",
                 error.response.status_code,
@@ -219,6 +242,7 @@ class DemandCenterService:
                 None,
                 None,
                 [],
+                (),
                 "Não foi possível consultar a demanda no Redmine.",
                 503,
             )
@@ -231,6 +255,7 @@ class DemandCenterService:
                 None,
                 None,
                 [],
+                (),
                 "Não foi possível consultar a demanda no Redmine.",
                 503,
             )
@@ -290,13 +315,14 @@ class DemandCenterService:
 
     def _custom_fields(self, issue: object) -> list[tuple[str, str]]:
         values = self._value(issue, "custom_fields") or []
-        return [
-            (
-                str(self._value(field, "name") or "Campo personalizado"),
-                self._display_value(self._value(field, "value")),
-            )
-            for field in values
-        ]
+        result = []
+        for field in values:
+            name = str(self._value(field, "name") or "Campo personalizado")
+            raw_value = self._value(field, "value")
+            if raw_value in (None, "", [], {}) or re.match(r"^(VT|H)\d{2}\b", name):
+                continue
+            result.append((name, self._display_value(raw_value)))
+        return result
 
     def _journals(self, issue: object) -> list[JournalView]:
         journals = self._value(issue, "journals") or []
@@ -327,6 +353,32 @@ class DemandCenterService:
                     )
                 )
         return relations
+
+    def _attachments(self, issue: object) -> list[AttachmentView]:
+        return [
+            AttachmentView(
+                id=int(self._value(item, "id") or 0),
+                filename=str(self._value(item, "filename") or "Arquivo sem nome"),
+                filesize=(
+                    int(self._value(item, "filesize"))
+                    if self._value(item, "filesize") is not None
+                    else None
+                ),
+                content_type=(
+                    str(self._value(item, "content_type"))
+                    if self._value(item, "content_type")
+                    else None
+                ),
+                content_url=(
+                    str(self._value(item, "content_url"))
+                    if self._value(item, "content_url")
+                    else None
+                ),
+                created_at=str(self._value(item, "created_on") or "Indisponível"),
+                author=self._name(self._value(item, "author")),
+            )
+            for item in self._value(issue, "attachments") or []
+        ]
 
     def _journal_change(self, detail: object) -> str:
         property_name = str(self._value(detail, "property") or "alteração")

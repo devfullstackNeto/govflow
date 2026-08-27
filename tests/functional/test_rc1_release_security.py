@@ -47,3 +47,12 @@ def test_role_simulator_rejects_network_path_redirect(monkeypatch) -> None:
     assert response.headers["location"] == "/"
     assert "HttpOnly" in response.headers["set-cookie"]
     assert "SameSite=lax" in response.headers["set-cookie"]
+
+
+def test_operational_security_headers_and_correlation_are_present() -> None:
+    response = TestClient(main.app).get("/glossary")
+
+    assert response.headers["X-Correlation-ID"]
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "same-origin"

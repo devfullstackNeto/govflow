@@ -7,6 +7,7 @@ from app.application.dto.runtime import CheckResult, RuntimeInfo
 from app.infrastructure.configuration import ConfigManager, Settings
 from app.infrastructure.health_check import HealthCheck
 from app.infrastructure.logging import configure_logger
+from app.modules.engineering.service import EngineeringService
 from app.modules.redmine.infrastructure import redmine_doctor_checks
 
 
@@ -88,6 +89,7 @@ class Runtime:
             if self._settings.demo_mode
             else "Disponível; habilite GOVFLOW_DEMO_MODE somente na demonstração."
         )
+        engineering = EngineeringService(self._settings).health_status()
         return [
             CheckResult("Application", True, "OK"),
             CheckResult("GOVFLOW RC1", True, self._version_manager.current()),
@@ -97,8 +99,16 @@ class Runtime:
             CheckResult("Workflow", True, "Contrato PDS RC1 carregado."),
             CheckResult("RBAC Backend", True, "Política institucional carregada."),
             CheckResult("Role Demo", True, role_detail),
-            CheckResult("EA Provider", True, "DEMO"),
-            CheckResult("Identidade institucional", True, "NOT CONFIGURED — roadmap."),
+            CheckResult(
+                "EA Provider",
+                engineering.status != "INDISPONÍVEL",
+                f"{engineering.provider} — {engineering.status}: {engineering.detail}",
+            ),
+            CheckResult(
+                "Identidade institucional",
+                True,
+                "NÃO CONFIGURADO — requer infraestrutura SEMA.",
+            ),
             CheckResult("GitLab", True, "NOT CONFIGURED — fora do escopo RC1."),
             CheckResult("DevSecOps", True, "NOT CONFIGURED — fora do escopo RC1."),
         ]

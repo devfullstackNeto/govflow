@@ -93,6 +93,17 @@ def test_post_deployment_gates_use_receipt_and_closing_evidence() -> None:
     assert service.evaluate("G8", issue).passed
 
 
+def test_g6_guards_deployment_not_homologation_decision() -> None:
+    service = GateService()
+    issue = _issue(custom_fields=[])
+
+    assert service.for_action("homologate", issue) is None
+    evaluation = service.for_action("deploy", issue)
+    assert evaluation is not None
+    assert evaluation.gate == "G6"
+    assert not evaluation.passed
+
+
 def test_all_institutional_gates_have_pass_and_fail_scenarios() -> None:
     service = GateService()
     complete = _issue(

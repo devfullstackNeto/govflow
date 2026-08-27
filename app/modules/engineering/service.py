@@ -2,7 +2,13 @@
 
 from app.infrastructure.configuration.settings import Settings
 from app.modules.engineering.application import EnsureEngineeringPackageForDemand
-from app.modules.engineering.domain import TraceabilityDTO
+from app.modules.engineering.domain import (
+    EngineeringHealthDTO,
+    EngineeringRepositoryPort,
+    TraceabilityDTO,
+)
+from app.modules.engineering.enterprise_architect import EnterpriseArchitectRepository
+from app.modules.engineering.exceptions import EngineeringIntegrationError
 from app.modules.engineering.providers import DemoEnterpriseArchitectProvider
 
 
@@ -11,22 +17,63 @@ class EnterpriseArchitectUnavailableError(RuntimeError):
 
 
 class EngineeringService:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        repository: EngineeringRepositoryPort | None = None,
+    ) -> None:
         self.settings = settings
         self.demo = DemoEnterpriseArchitectProvider()
+        self.repository = repository or self._repository()
+
+    def _repository(self) -> EnterpriseArchitectRepository | None:
+        if self.settings.engineering_provider != "enterprise_architect":
+            return None
+        if not self.settings.enterprise_architect_endpoint:
+            return None
+        return EnterpriseArchitectRepository(
+            self.settings.enterprise_architect_endpoint,
+            self.settings.enterprise_architect_token,
+            timeout=self.settings.enterprise_architect_timeout,
+            verify_tls=self.settings.enterprise_architect_verify_tls,
+            failure_threshold=self.settings.enterprise_architect_circuit_failures,
+            reset_seconds=self.settings.enterprise_architect_circuit_reset_seconds,
+        )
+
+    def health_status(self) -> EngineeringHealthDTO:
+        if self.settings.engineering_provider == "demo":
+            return self.demo.health()
+        if self.settings.engineering_provider == "disabled":
+            return EngineeringHealthDTO(
+                "NÃO CONFIGURADO", "Integração Enterprise Architect desabilitada.", "EA"
+            )
+        if self.repository is None:
+            return EngineeringHealthDTO(
+                "NÃO CONFIGURADO", "Endpoint do EA Integration Agent ausente.", "EA REAL"
+            )
+        try:
+            return self.repository.health()
+        except EngineeringIntegrationError:
+            return EngineeringHealthDTO(
+                "INDISPONÍVEL", "Engenharia temporariamente indisponível.", "EA REAL"
+            )
 
     def health(self) -> tuple[bool, str]:
-        if self.settings.engineering_provider == "demo":
-            return True, "Enterprise Architect — Provider de demonstração"
-        if self.settings.engineering_provider == "disabled":
-            return False, "Enterprise Architect — Não configurado"
-        return False, "Enterprise Architect — Indisponível: provider real não configurado"
+        status = self.health_status()
+        return status.available, f"{status.provider} — {status.status}: {status.detail}"
 
     def traceability(self, issue_id: int, title: str) -> TraceabilityDTO:
         if self.settings.engineering_provider == "disabled":
             return TraceabilityDTO(issue_id, None, (), "Enterprise Architect — Não configurado")
-        if self.settings.engineering_provider != "demo":
+        if self.settings.engineering_provider == "demo":
+            return EnsureEngineeringPackageForDemand(self.demo).execute(issue_id, title)
+        if self.repository is None:
             raise EnterpriseArchitectUnavailableError(
                 "Enterprise Architect provider não configurado/disponível"
             )
-        return EnsureEngineeringPackageForDemand(self.demo).execute(issue_id, title)
+        try:
+            return self.repository.traceability(issue_id)
+        except EngineeringIntegrationError as error:
+            raise EnterpriseArchitectUnavailableError(
+                "Engenharia temporariamente indisponível"
+            ) from error

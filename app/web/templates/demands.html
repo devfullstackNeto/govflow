@@ -16,7 +16,7 @@
   <p>{{ center.error }}</p>
   <p><a href="/environment">Abrir diagnóstico do ambiente</a></p>
 </section>
-{% else %}
+{% endif %}
 <form method="get" class="card demand-filters" aria-label="Filtros de demandas">
   <header class="filters-heading"><div><h2>Encontre uma demanda</h2><p>Combine busca, projeto, etapa e responsabilidade.</p></div></header>
   <div class="filter-grid">
@@ -48,6 +48,7 @@
   <div class="filter-actions"><button type="submit">Aplicar filtros</button><button type="button" class="button-secondary" data-save-filter>Salvar filtro</button><button type="button" class="button-secondary" data-load-filter>Usar filtro salvo</button><a class="button button-secondary" href="/demands">Limpar filtros</a><span role="status" data-filter-status></span></div>
 </form>
 
+{% if not center.error %}
 <p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>
 {% if center.issues %}
 <div class="table-scroll demand-table"><table>

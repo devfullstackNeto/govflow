@@ -15,6 +15,15 @@ class ChecklistProgress:
     complete: bool
     completed_items: int
     total_items: int
+    items: tuple["ChecklistItem", ...] = ()
+
+
+@dataclass(frozen=True)
+class ChecklistItem:
+    code: str
+    label: str
+    value: str
+    complete: bool
 
 
 class ChecklistProgressService:
@@ -35,12 +44,22 @@ class ChecklistProgressService:
                 and str(self._value(field, "name") or "")[len(prefix) : len(prefix) + 2].isdigit()
             ]
             completed = sum(str(values.get(name) or "") in COMPLETE_VALUES for name in names)
+            items = tuple(
+                ChecklistItem(
+                    code=name.split(" ", 1)[0],
+                    label=name,
+                    value=str(values.get(name) or "Pendente"),
+                    complete=str(values.get(name) or "") in COMPLETE_VALUES,
+                )
+                for name in sorted(names)
+            )
             result.append(
                 ChecklistProgress(
                     title=title,
                     complete=bool(names) and completed == len(names),
                     completed_items=completed,
                     total_items=len(names),
+                    items=items,
                 )
             )
         return result

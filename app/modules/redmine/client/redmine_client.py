@@ -153,7 +153,7 @@ class RedmineClient:
 
         response = self._client.get(
             f"/issues/{issue_id}.json",
-            params={"include": "journals,relations"},
+            params={"include": "journals,relations,attachments"},
         )
         response.raise_for_status()
         self._observe_response(response)

@@ -21,17 +21,21 @@ class FakeReader:
 
 
 class FakeWriter:
+    demand = None
+
     def execute(self, demand):
         from app.modules.redmine.application.models import CreatedIssue
 
+        self.demand = demand
         return CreatedIssue(id=9, subject=demand.title)
 
 
 def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
+    writer = FakeWriter()
     monkeypatch.setattr(
         main,
         "_services",
-        lambda: (FakeReader(), FakeWriter(), "http://redmine"),
+        lambda: (FakeReader(), writer, "http://redmine"),
     )
     client = TestClient(main.app)
 
@@ -43,6 +47,7 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
             "title": "Demanda web",
             "description": "Descrição válida",
             "requester": "Ana",
+            "perceived_impact": "Alto",
         },
     )
 
@@ -60,3 +65,5 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     assert "Acompanhar no GovFlow" in response.text
     assert 'href="/demands/9"' in response.text
     assert "Abrir no Redmine" in response.text
+    assert writer.demand is not None
+    assert "Impacto percebido: Alto" in writer.demand.description

@@ -1,6 +1,7 @@
 """Provider de escrita limitado à criação de issues."""
 
 import logging
+from dataclasses import dataclass
 
 import httpx
 from pydantic import ValidationError
@@ -9,6 +10,14 @@ from app.modules.redmine.application.models import CreatedIssue
 from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 
 logger = logging.getLogger("govflow.redmine.issue_writer")
+
+
+@dataclass(frozen=True)
+class AttachmentUploadResult:
+    token: str
+    filename: str
+    content_type: str
+    size: int
 
 
 class IssueWriter:
@@ -89,6 +98,59 @@ class IssueWriter:
             failure = self._update_http_error(response)
             self._log_update_failure(failure)
             raise failure
+
+    def upload_and_attach(
+        self,
+        issue_id: int,
+        content: bytes,
+        filename: str,
+        *,
+        content_type: str = "application/pdf",
+        notes: str,
+    ) -> AttachmentUploadResult:
+        """Envia arquivo e o associa à issue usando o mecanismo nativo Redmine."""
+
+        if not content or not filename or any(part in filename for part in ("/", "\\", "..")):
+            raise ValueError("Arquivo inválido para anexação.")
+        try:
+            upload = self._client.post(
+                "/uploads.json",
+                params={"filename": filename},
+                content=content,
+                headers={"Content-Type": "application/octet-stream"},
+            )
+        except httpx.RequestError as error:
+            failure = RedmineIssueUpdateError(
+                "Documento gerado, mas o Redmine não recebeu o arquivo. Tente novamente."
+            )
+            self._log_update_failure(failure)
+            raise failure from error
+        if upload.is_error:
+            failure = self._update_http_error(upload)
+            self._log_update_failure(failure)
+            raise failure
+        try:
+            token = str(upload.json()["upload"]["token"])
+        except (KeyError, TypeError, ValueError) as error:
+            failure = RedmineIssueUpdateError(
+                "Documento gerado, mas o Redmine não confirmou o upload."
+            )
+            self._log_update_failure(failure)
+            raise failure from error
+        self.update(
+            issue_id,
+            {
+                "uploads": [
+                    {
+                        "token": token,
+                        "filename": filename,
+                        "content_type": content_type,
+                    }
+                ],
+                "notes": notes,
+            },
+        )
+        return AttachmentUploadResult(token, filename, content_type, len(content))
 
     @staticmethod
     def _update_http_error(response: httpx.Response) -> RedmineIssueUpdateError:

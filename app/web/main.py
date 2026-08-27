@@ -1,14 +1,16 @@
 """MVP FastAPI que consome casos de uso, sem acoplar templates ao cliente HTTP."""
 
 import json
+import logging
+import uuid
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -52,9 +54,18 @@ from app.web.services.dashboard_service import DashboardService
 from app.web.services.demand_center_service import DemandCenterService, DemandFilters
 from app.web.services.demand_validation_service import DemandValidationService
 from app.web.services.demand_wizard_service import DemandWizardService
+from app.web.services.evidence_upload_service import (
+    EvidenceUploadService,
+    EvidenceValidationError,
+)
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
+from app.web.services.institutional_form_service import (
+    InstitutionalFormService,
+    InstitutionalFormValidationError,
+)
 from app.web.services.my_work_service import MyWorkService
+from app.web.services.process_document_service import ProcessDocumentService
 from app.web.services.product_experience_service import ProductExperienceService
 from app.web.services.project_center_service import ProjectCenterService
 from app.web.services.role_experience_service import RoleExperienceService
@@ -63,6 +74,22 @@ BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app = FastAPI(title="GovFlow")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+logger = logging.getLogger("govflow.web")
+
+
+@app.middleware("http")
+async def operational_headers(request: Request, call_next):
+    """Propaga correlação e aplica headers seguros sem registrar dados da requisição."""
+
+    correlation_id = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = correlation_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -270,7 +297,7 @@ def _optional_query_id(value: str | None) -> int | None:
 
 
 @app.post("/demands/{issue_id}/commands")
-def update_demand(
+async def update_demand(
     request: Request,
     issue_id: int,
     action: str = Form(...),
@@ -289,6 +316,12 @@ def update_demand(
     settings = ConfigManager().load()
     if reader is None or not settings.redmine_url:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    raw_form = await request.form()
+    institutional_values = {
+        key.removeprefix("record__"): str(value)
+        for key, value in raw_form.multi_items()
+        if key.startswith("record__")
+    }
     try:
         custom_fields = json.loads(custom_fields_json) if custom_fields_json else None
     except json.JSONDecodeError as error:
@@ -321,6 +354,33 @@ def update_demand(
             IssueWriter(settings.redmine_url, settings.redmine_api_key), reader
         )
         user = _current_user(request)
+        current_issue = reader.issue(issue_id)
+        if action in InstitutionalFormService().forms() and not AuthorizationService().can(
+            user, action, current_issue
+        ):
+            raise PermissionError(f"{user.role} não possui permissão para {action}.")
+        permitted_actions = {
+            item.action
+            for item in RoleExperienceService().contextual_actions(
+                user,
+                str(current_issue.status.get("name") or ""),
+            )
+        }
+        if action in InstitutionalFormService().forms() and action not in permitted_actions:
+            raise PermissionError(
+                "Seu perfil ou o status atual não permite esta decisão institucional."
+            )
+        institutional_record = InstitutionalFormService().record(
+            action,
+            institutional_values,
+            current_issue.custom_fields or [],
+            user.name,
+        )
+        if institutional_record is not None:
+            institutional_changes: dict[str, object] = {"notes": institutional_record.notes}
+            if institutional_record.custom_fields:
+                institutional_changes["custom_fields"] = institutional_record.custom_fields
+            command.writer.update(issue_id, institutional_changes)
         if notes:
             issue = command.comment(issue_id, user, notes)
         elif changes:
@@ -384,6 +444,17 @@ def update_demand(
                 ],
             },
             status_code=409,
+        )
+    except InstitutionalFormValidationError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "institutional_form_invalid",
+                "message": str(error),
+                "details": list(error.errors.values()),
+                "field_errors": error.errors,
+            },
+            status_code=422,
         )
     except PermissionError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
@@ -579,6 +650,7 @@ def create_demand(
     due_date: str | None = Form(None),
     demand_type: str = Form("Evolução"),
     benefit_type: str = Form("Eficiência operacional"),
+    perceived_impact: str = Form("Médio"),
     risk: str = Form("Médio"),
     urgency_justification: str = Form(""),
     technical_context: str = Form(""),
@@ -614,6 +686,7 @@ def create_demand(
         "due_date": due_date,
         "demand_type": demand_type,
         "benefit_type": benefit_type,
+        "perceived_impact": perceived_impact,
         "risk": risk,
         "urgency_justification": urgency_justification,
         "technical_context": technical_context,
@@ -731,7 +804,8 @@ def create_demand(
             f"\nSegurança: {security_context or 'Não informada'}"
             f"\nLegislação/normas: {regulations or 'Não informadas'}"
             f"\nDependências: {dependencies or 'Não informadas'}"
-            f"\nTipo: {demand_type}\nBenefício: {benefit_type}\nRisco: {risk}"
+            f"\nTipo: {demand_type}\nBenefício: {benefit_type}"
+            f"\nImpacto percebido: {perceived_impact}\nRisco: {risk}"
             f"\nJustificativa da urgência: {urgency_justification or 'Não informada'}"
             f"\nEvidências: {evidence or 'Não informadas'}"
             f"\nCategoria Redmine: {category_id or 'Não informada'}"
@@ -947,14 +1021,189 @@ def demand_detail(request: Request, issue_id: int):
             engineering=traceability,
             governance=governance,
             contextual_actions=actions,
+            action_forms=InstitutionalFormService().forms(),
+            can_add_evidence=AuthorizationService().can(
+                _current_user(request), "add_evidence", detail.issue
+            ),
         ),
         status_code=detail.status_code,
     )
 
 
+def _process_document_context(request: Request, issue_id: int, document_key: str):
+    reader, _, base_url = _services()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    try:
+        issue = reader.issue(issue_id)
+        service = ProcessDocumentService()
+        data = service.data(issue, document_key, _current_user(request).name)
+        filename = service.next_filename(issue, document_key)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Documento não encontrado.") from error
+    except httpx.HTTPStatusError as error:
+        status = 404 if error.response.status_code == 404 else 503
+        raise HTTPException(
+            status_code=status,
+            detail="Demanda não disponível no Redmine.",
+        ) from error
+    return reader, issue, service, data, filename, base_url
+
+
+@app.get("/demands/{issue_id}/documents/{document_key}")
+def process_document(request: Request, issue_id: int, document_key: str):
+    _, issue, service, data, filename, base_url = _process_document_context(
+        request, issue_id, document_key
+    )
+    can_attach = AuthorizationService().can(
+        _current_user(request), service.required_action(document_key), issue
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="process_document.html",
+        context=_context(
+            request,
+            document=data,
+            document_key=document_key,
+            filename=filename,
+            can_attach=can_attach,
+            redmine_url=base_url,
+            print_mode=False,
+            error_message=None,
+        ),
+    )
+
+
+@app.get("/demands/{issue_id}/documents/{document_key}/print")
+def print_process_document(request: Request, issue_id: int, document_key: str):
+    _, _, _, data, filename, _ = _process_document_context(request, issue_id, document_key)
+    return templates.TemplateResponse(
+        request=request,
+        name="process_document.html",
+        context=_context(
+            request,
+            document=data,
+            document_key=document_key,
+            filename=filename,
+            can_attach=False,
+            redmine_url=None,
+            print_mode=True,
+            error_message=None,
+        ),
+    )
+
+
+@app.get("/demands/{issue_id}/documents/{document_key}/pdf")
+def download_process_document(request: Request, issue_id: int, document_key: str):
+    _, _, service, data, filename, _ = _process_document_context(request, issue_id, document_key)
+    content = service.render_pdf(data)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/demands/{issue_id}/documents/{document_key}/attach")
+def attach_process_document(request: Request, issue_id: int, document_key: str):
+    reader, issue, service, data, filename, base_url = _process_document_context(
+        request, issue_id, document_key
+    )
+    user = _current_user(request)
+    if not AuthorizationService().can(user, service.required_action(document_key), issue):
+        raise HTTPException(status_code=403, detail="Seu perfil não pode gerar este documento.")
+    eligible = next(
+        (item for item in service.catalog(issue) if item.definition.key == document_key),
+        None,
+    )
+    if eligible is None or not eligible.current:
+        raise HTTPException(
+            status_code=409,
+            detail="O documento ainda não está disponível nesta etapa do processo.",
+        )
+    settings = ConfigManager().load()
+    writer = IssueWriter(settings.redmine_url, settings.redmine_api_key)
+    try:
+        writer.upload_and_attach(
+            issue_id,
+            service.render_pdf(data),
+            filename,
+            notes=f"{data.title} gerado e anexado por {user.name}.",
+        )
+        confirmed = reader.issue(issue_id)
+        attachment = next(
+            (
+                item
+                for item in confirmed.attachments or []
+                if item.filename.casefold() == filename.casefold()
+            ),
+            None,
+        )
+        if attachment is None:
+            raise RedmineIssueUpdateError(
+                "O Redmine recebeu o arquivo, mas a associação ainda não foi confirmada."
+            )
+    except RedmineIssueUpdateError as error:
+        return templates.TemplateResponse(
+            request=request,
+            name="process_document.html",
+            context=_context(
+                request,
+                document=data,
+                document_key=document_key,
+                filename=filename,
+                can_attach=True,
+                redmine_url=base_url,
+                print_mode=False,
+                error_message=("Documento gerado - anexação pendente. " + error.user_message),
+            ),
+            status_code=200,
+        )
+    return RedirectResponse(f"/demands/{issue_id}#documents", status_code=303)
+
+
+@app.post("/demands/{issue_id}/evidence")
+async def attach_external_evidence(
+    request: Request,
+    issue_id: int,
+    evidence: UploadFile = File(...),
+):
+    """Valida e associa uma evidência externa à issue oficial no Redmine."""
+
+    reader, _, _ = _services()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    issue = reader.issue(issue_id)
+    user = _current_user(request)
+    if not AuthorizationService().can(user, "add_evidence", issue):
+        raise HTTPException(status_code=403, detail="Seu perfil não pode anexar evidências.")
+    try:
+        validated = EvidenceUploadService().validate(
+            evidence.filename,
+            evidence.content_type,
+            await evidence.read(EvidenceUploadService.MAX_SIZE + 1),
+        )
+    except EvidenceValidationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    settings = ConfigManager().load()
+    writer = IssueWriter(settings.redmine_url, settings.redmine_api_key)
+    try:
+        writer.upload_and_attach(
+            issue_id,
+            validated.content,
+            validated.filename,
+            content_type=validated.content_type,
+            notes=f"Evidência externa anexada via GovFlow por {user.name}.",
+        )
+    except RedmineIssueUpdateError as error:
+        raise HTTPException(status_code=503, detail=error.user_message) from error
+    return RedirectResponse(f"/demands/{issue_id}#documents", status_code=303)
+
+
 @app.get("/engineering")
 def engineering(request: Request, issue_id: int | None = None):
     service = _engineering_service()
+    engineering_status = service.health_status()
     selected_issue = issue_id or 18
     try:
         traceability = service.traceability(selected_issue, f"Demanda {selected_issue}")
@@ -966,7 +1215,12 @@ def engineering(request: Request, issue_id: int | None = None):
     return templates.TemplateResponse(
         request=request,
         name="engineering.html",
-        context=_context(request, trace=traceability, error=error_message),
+        context=_context(
+            request,
+            trace=traceability,
+            error=error_message,
+            engineering_status=engineering_status,
+        ),
     )
 
 
@@ -1180,11 +1434,11 @@ def workflow_demo(request: Request):
 def environment(request: Request):
     settings = ConfigManager().load()
     checks = HealthCheck().run(settings)
-    engineering_health = _engineering_service().health()
+    engineering_status = _engineering_service().health_status()
     return templates.TemplateResponse(
         request=request,
         name="environment.html",
-        context=_context(request, checks=checks, engineering_health=engineering_health),
+        context=_context(request, checks=checks, engineering_status=engineering_status),
     )
 
 

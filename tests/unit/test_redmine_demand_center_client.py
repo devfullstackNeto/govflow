@@ -33,7 +33,7 @@ def test_client_reads_one_filtered_page_and_issue_journals() -> None:
                 },
             )
         assert request.url.path == "/issues/9.json"
-        assert request.url.params["include"] == "journals,relations"
+        assert request.url.params["include"] == "journals,relations,attachments"
         return httpx.Response(
             200,
             json={

@@ -1,5 +1,6 @@
 from app.modules.engineering.domain import (
     EngineeringArtifactDTO,
+    EngineeringHealthDTO,
     EngineeringPackageDTO,
     TraceabilityDTO,
 )
@@ -11,6 +12,11 @@ class DemoEnterpriseArchitectProvider:
     def __init__(self) -> None:
         self.packages: dict[int, EngineeringPackageDTO] = {}
         self.artifacts: dict[int, dict[str, EngineeringArtifactDTO]] = {}
+
+    def health(self) -> EngineeringHealthDTO:
+        return EngineeringHealthDTO(
+            "ONLINE", "Provider determinístico sem conexão com EA.", "EA DEMONSTRAÇÃO"
+        )
 
     def get_or_create_package(self, issue_id: int, title: str) -> EngineeringPackageDTO:
         external_id = (

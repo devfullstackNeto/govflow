@@ -47,7 +47,8 @@
         });
         const payload = await readJson(response);
         if (!response.ok || !payload?.ok) {
-          throw actionError(payload?.message);
+          const details = Array.isArray(payload?.details) ? payload.details.join(" ") : "";
+          throw actionError([payload?.message, details].filter(Boolean).join(" "));
         }
         feedback.textContent = "Ação registrada. Atualizando a demanda…";
         form.closest("dialog")?.close();

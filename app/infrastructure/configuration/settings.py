@@ -27,7 +27,11 @@ class Settings(BaseSettings):
     presentation_mode: bool = False
     enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
     enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
-    enterprise_architect_timeout: int = 15
+    enterprise_architect_token: str | None = Field(default=None, exclude=True)
+    enterprise_architect_timeout: float = 15.0
+    enterprise_architect_verify_tls: bool = True
+    enterprise_architect_circuit_failures: int = 3
+    enterprise_architect_circuit_reset_seconds: float = 30.0
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:

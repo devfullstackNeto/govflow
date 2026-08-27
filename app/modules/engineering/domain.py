@@ -25,7 +25,20 @@ class TraceabilityDTO:
     provider_status: str = "Provider de demonstração"
 
 
+@dataclass(frozen=True)
+class EngineeringHealthDTO:
+    status: str
+    detail: str
+    provider: str
+
+    @property
+    def available(self) -> bool:
+        return self.status == "ONLINE"
+
+
 class EngineeringRepositoryPort(Protocol):
+    def health(self) -> EngineeringHealthDTO: ...
+
     def get_or_create_package(self, issue_id: int, title: str) -> EngineeringPackageDTO: ...
 
     def get_or_create_artifact(

@@ -81,8 +81,7 @@ class GateService:
         "start_execution": "G3",
         "send_to_validation": "G4",
         "technical_validate": "G5",
-        "homologate": "G6",
-        "homologate_with_reservation": "G6",
+        "deploy": "G6",
         "send_to_receipt": "G7",
         "record_receipt": "G8",
     }

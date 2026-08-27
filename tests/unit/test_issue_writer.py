@@ -111,6 +111,35 @@ def test_issue_writer_updates_issue_and_adds_issue_relation() -> None:
     assert requests[1].url.path == "/issue_relations.json"
 
 
+def test_issue_writer_uploads_and_associates_official_document() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/uploads.json":
+            return httpx.Response(201, json={"upload": {"token": "upload-token"}})
+        return httpx.Response(204)
+
+    result = _writer(handler).upload_and_attach(
+        42,
+        b"%PDF-test",
+        "DEMANDA-42_Ficha-Registro_v1.pdf",
+        notes="Ficha de Registro v1 gerada e anexada.",
+    )
+
+    assert result.filename == "DEMANDA-42_Ficha-Registro_v1.pdf"
+    assert [request.method for request in requests] == ["POST", "PUT"]
+    assert requests[0].url.path == "/uploads.json"
+    assert requests[0].url.params["filename"] == result.filename
+    associated = json.loads(requests[1].content)["issue"]
+    assert associated["uploads"][0] == {
+        "token": "upload-token",
+        "filename": result.filename,
+        "content_type": "application/pdf",
+    }
+    assert "gerada e anexada" in associated["notes"]
+
+
 @pytest.mark.parametrize("status_code", [400, 401, 403, 404, 409, 422, 500])
 def test_issue_writer_sanitizes_update_errors(status_code: int) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:

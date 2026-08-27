@@ -142,6 +142,17 @@ class Plugin(RedmineModel):
     version: str | None = None
 
 
+class Attachment(RedmineModel):
+    id: int
+    filename: str
+    filesize: int | None = None
+    content_type: str | None = None
+    description: str | None = None
+    content_url: str | None = None
+    created_on: str | None = None
+    author: dict[str, object] | None = None
+
+
 class Issue(RedmineModel):
     id: int
     subject: str
@@ -157,6 +168,7 @@ class Issue(RedmineModel):
     custom_fields: list[dict[str, object]] | None = None
     journals: list[dict[str, object]] | None = None
     relations: list[dict[str, object]] | None = None
+    attachments: list[Attachment] | None = None
 
 
 class IssuePage(BaseModel):
