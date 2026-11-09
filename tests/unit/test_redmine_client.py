@@ -1,7 +1,9 @@
 import httpx
+import pytest
 
 from app.modules.redmine.application.models import (
     CustomField,
+    Issue,
     IssuePriority,
     IssueStatus,
     Project,
@@ -49,3 +51,36 @@ def test_redmine_client_reads_only_supported_collections() -> None:
     assert client.get_custom_fields(CustomField)[0].field_format == "string"
     assert client.get_issue_priorities(IssuePriority)[0].name == "High"
     assert client.api_version == "5.1"
+
+
+@pytest.mark.parametrize("observed_id", [11, 99])
+def test_actor_is_verified_before_issuing_any_issue_reads(observed_id):
+    requests = []
+
+    def handler(request):
+        assert request.method == "GET"
+        assert request.headers["X-Redmine-Switch-User"] == "test-actor"
+        requests.append(request.url.path)
+        if request.url.path == "/users/current.json":
+            return httpx.Response(200, json={"user": {"id": observed_id}})
+        if request.url.path == "/issues.json":
+            assert request.url.params["subproject_id"] == "!*"
+            return httpx.Response(200, json={"issues": [], "total_count": 0})
+        return httpx.Response(
+            200, json={"issue": {"id": 4, "subject": "fixture", "project": {}, "status": {}}}
+        )
+
+    with httpx.Client(
+        base_url="https://redmine.example", transport=httpx.MockTransport(handler)
+    ) as transport:
+        technical = RedmineClient("https://redmine.example", client=transport)
+        client = technical.for_issue_actor("test-actor", 11)
+        if observed_id != 11:
+            with pytest.raises(httpx.RequestError, match="confirmar o usuário"):
+                client.get_issue(4, Issue)
+            assert requests == ["/users/current.json"]
+        else:
+            assert client.get_issue(4, Issue).id == 4
+            assert client.get_issues_page(Issue, limit=1, offset=0, project_id=1)[1] == 0
+            assert requests == ["/users/current.json", "/issues/4.json", "/issues.json"]
+        assert "X-Redmine-Switch-User" not in transport.headers

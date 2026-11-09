@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.modules.redmine.application.models import Issue, IssuePage
@@ -53,6 +54,7 @@ class Reader:
         return IssuePage(issues=issues, total_count=1, limit=limit, offset=offset)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_projects_page_renders_complete_redmine_catalog(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
 
@@ -66,6 +68,7 @@ def test_projects_page_renders_complete_redmine_catalog(monkeypatch) -> None:
     assert response.text.count("Abrir Projeto 360") == 3
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_explicit_search_filters_catalog_and_project_360_is_real(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
     client = TestClient(main.app)
@@ -81,6 +84,7 @@ def test_explicit_search_filters_catalog_and_project_360_is_real(monkeypatch) ->
     assert "http://redmine/projects/sisflora" in detail.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_unknown_project_returns_friendly_404(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
 

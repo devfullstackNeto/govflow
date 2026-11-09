@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from starlette.exceptions import HTTPException
 
 from app.modules.identity import CurrentUser
 from app.modules.redmine.application.issue_classification_service import (
@@ -86,6 +87,7 @@ class NotificationService:
                         ValueError,
                         OSError,
                         httpx.HTTPError,
+                        HTTPException,
                     ) as error:
                         LOGGER.warning(
                             "Notificação ignorada para issue=%s: %s",

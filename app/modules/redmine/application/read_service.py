@@ -18,6 +18,11 @@ class RedmineReadService:
         self._provider = provider
         self._cache: dict[str, list[object] | None] = {}
 
+    def for_issue_actor(self, login: str, user_id: int) -> "RedmineReadService":
+        return RedmineReadService(
+            RedmineProvider(self._provider.client.for_issue_actor(login, user_id))
+        )
+
     def overview(self) -> RedmineOverview:
         """Retorna quantidades dos recursos exigidos pelo diagnóstico."""
 

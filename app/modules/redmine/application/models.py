@@ -125,6 +125,7 @@ class ProjectVersion(RedmineModel):
     id: int
     name: str
     status: str | None = None
+    project: dict[str, object] | None = None
 
 
 class ProjectDemandCompatibility(BaseModel):

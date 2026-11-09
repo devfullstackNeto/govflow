@@ -16,6 +16,7 @@ from app.modules.redmine.application.issue_classification_service import (
     IssueClassificationService,
 )
 from app.modules.redmine.application.read_service import RedmineReadService
+from app.web.services.scoped_redmine_reader import ScopedRedmineReader
 from app.web.services.workflow_progress_service import (
     MAIN_FLOW,
     STAGE_EXPERIENCE,
@@ -198,6 +199,8 @@ class ManagementDashboardService:
         selected = filters or DashboardFilters()
         if reader is None:
             return self._empty(selected, user, "Redmine não configurado.")
+        if not user.demo and not isinstance(reader, ScopedRedmineReader):
+            reader = ScopedRedmineReader(reader, user)
         try:
             projects, priorities, statuses = reader.demand_options()
             projects = self._visible_projects(projects, user)
@@ -644,7 +647,7 @@ class ManagementDashboardService:
 
     @staticmethod
     def _global_scope(user):
-        return AuthorizationService().can(user, "view_governance")
+        return user.demo and AuthorizationService().can(user, "view_governance")
 
     def _scope_label(self, user):
         if self._global_scope(user):

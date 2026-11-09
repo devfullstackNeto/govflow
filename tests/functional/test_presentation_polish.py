@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -61,6 +62,7 @@ def test_analyst_governance_has_compact_kpis_and_real_attention_items(monkeypatc
     assert 'title="Governança" aria-current="page"' in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_operational_gates_open_read_only_details_with_demand_links() -> None:
     response = TestClient(main.app).get("/governance/gates?state=Bloqueado")
 
@@ -73,6 +75,7 @@ def test_operational_gates_open_read_only_details_with_demand_links() -> None:
     assert 'href="/governance/traceability/DEM-SGLA-' in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_tabs_have_visible_default_and_persistence_hooks(monkeypatch) -> None:
     monkeypatch.setattr(
         main,
@@ -95,6 +98,7 @@ def test_demand_tabs_have_visible_default_and_persistence_hooks(monkeypatch) -> 
     assert "aria-current" in script.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_engineering_uses_institutional_labels_and_demo_disclosure() -> None:
     response = TestClient(main.app).get("/engineering")
 

@@ -142,7 +142,7 @@ class NotificationStore:
             (bool(kind), "kind = ?", kind),
             (project_id is not None, "project_id = ?", project_id),
             (bool(severity), "severity = ?", severity),
-            (bool(since), "occurred_at >= ?", since),
+            (bool(since), "julianday(occurred_at) >= julianday(?)", since),
         ):
             if active:
                 conditions.append(condition)
@@ -151,7 +151,7 @@ class NotificationStore:
         query = (
             "SELECT * FROM notifications WHERE "
             + " AND ".join(conditions)
-            + " ORDER BY occurred_at DESC, id DESC LIMIT ?"
+            + " ORDER BY julianday(occurred_at) DESC, id DESC LIMIT ?"
         )
         values.append(limit)
         with self._connect() as db:

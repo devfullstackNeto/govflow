@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -20,6 +21,7 @@ class Reader:
         return [SimpleNamespace(id=4, firstname="Ana", lastname="Souza", login="ana")]
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_v4_uses_searchable_catalogs_hints_and_quality_panel(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
 
@@ -37,6 +39,7 @@ def test_wizard_v4_uses_searchable_catalogs_hints_and_quality_panel(monkeypatch)
     assert "Criar Demanda no Redmine" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_project_360_tabs_and_context_are_preserved_in_url() -> None:
     client = TestClient(main.app)
     overview = client.get("/projects/sema")
@@ -53,6 +56,7 @@ def test_project_360_tabs_and_context_are_preserved_in_url() -> None:
     assert "Demandante" in team.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_unknown_real_project_does_not_fall_back_to_demo_cockpit(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (None, None, None))
     response = TestClient(main.app).get("/projects/inexistente")

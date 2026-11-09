@@ -1,6 +1,7 @@
 """Cliente HTTP que permite exclusivamente requisições GET ao Redmine."""
 
 from collections.abc import Mapping
+from copy import copy
 from typing import TypeVar
 
 import httpx
@@ -28,6 +29,32 @@ class RedmineClient:
         )
         self._api_version: str | None = None
         self._paginator = RedminePaginator(self._client, self._observe_response)
+        self._actor: tuple[str, int] | None = None
+        self._actor_verified = False
+
+    def for_issue_actor(self, login: str, user_id: int) -> "RedmineClient":
+        """Bind issue reads without mutating the shared client's technical headers."""
+        client = copy(self)
+        client._actor = login, user_id
+        client._actor_verified = False
+        return client
+
+    def _issue_headers(self) -> dict[str, str] | None:
+        if self._actor is None:
+            return None
+        login, user_id = self._actor
+        headers = {"X-Redmine-Switch-User": login}
+        if not self._actor_verified:
+            try:
+                response = self._client.get("/users/current.json", headers=headers)
+                response.raise_for_status()
+                observed = response.json()["user"]["id"]
+                if not login or not user_id or observed != user_id:
+                    raise ValueError("Unexpected Redmine actor")
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+                raise httpx.RequestError("Não foi possível confirmar o usuário Redmine.") from error
+            self._actor_verified = True
+        return headers
 
     @property
     def api_version(self) -> str | None:
@@ -136,6 +163,7 @@ class RedmineClient:
 
         filters = {
             "project_id": project_id,
+            "subproject_id": "!*" if project_id is not None else None,
             "status_id": status_id,
             "tracker_id": tracker_id,
             "priority_id": priority_id,
@@ -151,6 +179,7 @@ class RedmineClient:
             limit=limit,
             offset=offset,
             params=filters,
+            headers=self._issue_headers(),
         )
         return (
             page.items,
@@ -165,6 +194,7 @@ class RedmineClient:
         response = self._client.get(
             f"/issues/{issue_id}.json",
             params={"include": "journals,relations,attachments"},
+            headers=self._issue_headers(),
         )
         response.raise_for_status()
         self._observe_response(response)

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -37,6 +38,7 @@ class DemoReader:
         ]
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_sema_project_renders_coherent_golden_path(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (DemoReader(), None, "http://redmine"))
 
@@ -48,6 +50,7 @@ def test_sema_project_renders_coherent_golden_path(monkeypatch) -> None:
     assert "Demandante" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_sema_demo_links_main_demand_and_states_ea_limitation(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (DemoReader(), None, "http://redmine"))
 

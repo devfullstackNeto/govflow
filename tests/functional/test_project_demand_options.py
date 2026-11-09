@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -36,6 +37,7 @@ class Reader:
         return []
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_project_options_endpoint_returns_confirmed_options(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
 
@@ -48,6 +50,7 @@ def test_project_options_endpoint_returns_confirmed_options(monkeypatch) -> None
     assert response.json()["compatibility"]["trackers_confirmed"] is True
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_project_options_endpoint_rejects_unknown_project(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
 
@@ -57,6 +60,7 @@ def test_project_options_endpoint_rejects_unknown_project(monkeypatch) -> None:
     assert response.json()["detail"] == "Projeto não encontrado."
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_project_options_endpoint_handles_redmine_unavailability(monkeypatch) -> None:
     class UnavailableReader(Reader):
         def demand_options(self):
@@ -72,6 +76,7 @@ def test_project_options_endpoint_handles_redmine_unavailability(monkeypatch) ->
     assert response.json()["detail"] == "Não foi possível carregar as opções do projeto."
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_post_rejects_tracker_incompatible_with_project(monkeypatch) -> None:
     class Writer:
         called = False
@@ -104,6 +109,7 @@ def test_post_rejects_tracker_incompatible_with_project(monkeypatch) -> None:
     assert 'id="tracker-id" name="tracker_id" type="hidden" value="3"' in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_post_rejects_assignee_incompatible_with_project(monkeypatch) -> None:
     class Writer:
         called = False

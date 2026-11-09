@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web.main import app
@@ -5,6 +6,7 @@ from app.web.main import app
 client = TestClient(app)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_contextual_help_is_reusable_on_primary_pages():
     for path in ("/", "/demands", "/projects/sema", "/governance", "/engineering"):
         response = client.get(path)
@@ -16,6 +18,7 @@ def test_contextual_help_is_reusable_on_primary_pages():
     assert "Ajuda desta etapa" in wizard.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_glossary_contains_required_institutional_terms():
     response = client.get("/glossary")
     assert response.status_code == 200
@@ -29,6 +32,7 @@ def test_glossary_contains_required_institutional_terms():
         assert term in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_unknown_route_uses_friendly_error_page():
     response = client.get("/pagina-inexistente")
     assert response.status_code == 404
@@ -36,6 +40,7 @@ def test_unknown_route_uses_friendly_error_page():
     assert '"detail"' not in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_explains_quality_without_arbitrary_score():
     response = client.get("/demands/new")
     assert "Qualidade do preenchimento" in response.text

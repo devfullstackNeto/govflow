@@ -103,6 +103,7 @@ from app.web.services.process_document_service import ProcessDocumentService
 from app.web.services.product_experience_service import ProductExperienceService
 from app.web.services.project_center_service import ProjectCenterService
 from app.web.services.role_experience_service import RoleExperienceService
+from app.web.services.scoped_redmine_reader import ScopedRedmineReader
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -250,6 +251,7 @@ def friendly_http_error(request: Request, error: StarletteHTTPException):
         name="error_page.html",
         context=_context(
             request,
+            refresh_notifications=False,
             status_code=error.status_code,
             error_title=title,
             error_message=message,
@@ -358,6 +360,18 @@ def _issue_writer_for(settings: object, user: CurrentUser) -> IssueWriter:
     )
 
 
+def _read_services(request: Request):
+    """Keep the technical reader for identity resolution and scope portal reads."""
+    services = getattr(request.state, "read_services", None)
+    if services is None:
+        reader, writer, base_url = _services()
+        user = _current_user(request)
+        if reader is not None and not user.demo:
+            reader = ScopedRedmineReader(reader, user)
+        services = request.state.read_services = reader, writer, base_url
+    return services
+
+
 def _identity_enforced(settings: object) -> bool:
     """Fora do demo, ausência de provider não libera dados nem mutações."""
 
@@ -443,7 +457,9 @@ def _sync_notifications(reader: RedmineReadService | None, issue: object | int) 
         logger.warning("Projeção de notificação indisponível: %s", type(error).__name__)
 
 
-def _context(request: Request, **values: object) -> dict[str, object]:
+def _context(
+    request: Request, *, refresh_notifications: bool = True, **values: object
+) -> dict[str, object]:
     settings = ConfigManager().load()
     path = request.url.path
     page = (
@@ -472,8 +488,8 @@ def _context(request: Request, **values: object) -> dict[str, object]:
     notification_service = _notification_service(
         Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
     )
-    if current_user.authenticated:
-        notification_service.refresh_recent(_services()[0], current_user)
+    if refresh_notifications and current_user.authenticated:
+        notification_service.refresh_recent(_read_services(request)[0], current_user)
     top_notifications = notification_service.list_for(current_user, unread_only=True, limit=5)
     return {
         "request": request,
@@ -665,7 +681,7 @@ async def update_demand(
     original_issue_id: int | None = Form(None),
     expected_updated_on: str | None = Form(None),
 ):
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     settings = ConfigManager().load()
     if reader is None or not settings.redmine_url:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
@@ -966,7 +982,7 @@ def global_search(request: Request, q: str = ""):
 
 @app.get("/my-work")
 def my_work(request: Request):
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     current_user = _current_user(request)
     data = MyWorkService().build(reader, current_user)
     return templates.TemplateResponse(
@@ -989,7 +1005,7 @@ def activity_center(request: Request):
         Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
     )
     user = _current_user(request)
-    notifications_service.refresh_recent(_services()[0], user)
+    notifications_service.refresh_recent(_read_services(request)[0], user)
     return templates.TemplateResponse(
         request=request,
         name="activities.html",
@@ -1015,7 +1031,7 @@ def notification_center(
     service = _notification_service(
         Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
     )
-    service.refresh_recent(_services()[0], user)
+    service.refresh_recent(_read_services(request)[0], user)
     period = period if period in {7, 30, 90} else None
     items = service.list_for(
         user, unread_only=view != "all", kind=kind, project_id=project_id,
@@ -1093,7 +1109,7 @@ def _demand_form_response(
     """Renderiza o formulário mantendo dados e catálogos após uma falha."""
 
     if requesters is None:
-        reader, _, _ = _services()
+        reader, _, _ = _read_services(request)
         try:
             requesters = reader.users() if reader is not None else users
         except (httpx.HTTPError, KeyError, TypeError, ValueError, ValidationError):
@@ -1144,7 +1160,7 @@ def dashboard(
     risk: str | None = None,
     gate: str | None = None,
 ):
-    reader, _, redmine_url = _services()
+    reader, _, redmine_url = _read_services(request)
     data = DashboardService().build(reader, HealthCheck().run(ConfigManager().load()), redmine_url)
     management = ManagementDashboardService().build(
         reader,
@@ -1174,7 +1190,7 @@ def new_demand(request: Request):
         current_user, "create_demand"
     ):
         raise HTTPException(status_code=403, detail="Sua identidade não pode registrar demandas.")
-    reader, writer, base_url = _services()
+    reader, writer, base_url = _read_services(request)
     if reader is None or writer is None:
         return templates.TemplateResponse(
             request=request,
@@ -1291,7 +1307,7 @@ def resume_demand_draft(request: Request, draft_id: str):
     draft = DemandDraftService().get(draft_id, current_user.storage_key)
     if draft is None:
         raise HTTPException(status_code=404, detail="Rascunho não encontrado.")
-    reader, writer, base_url = _services()
+    reader, writer, base_url = _read_services(request)
     if reader is None or writer is None:
         return templates.TemplateResponse(
             request=request,
@@ -1386,7 +1402,7 @@ def delete_demand_draft(request: Request, draft_id: str):
 def project_demand_options(request: Request, project_id: int):
     """Fornece opções read-only consolidadas para o projeto selecionado."""
 
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     if reader is None:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
     user = _current_user(request)
@@ -1483,7 +1499,7 @@ def create_demand(
         "draft_id": draft_id,
         "wizard_step": wizard_step,
     }
-    reader, writer, base_url = _services()
+    reader, writer, base_url = _read_services(request)
     if reader is None or writer is None or base_url is None:
         return _demand_form_response(
             request,
@@ -1917,7 +1933,7 @@ def demands(
         if selected_view == "kanban" and classification in (None, "")
         else classification
     )
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     center = DemandCenterService().list(
         reader,
         DemandFilters(
@@ -1960,7 +1976,7 @@ def my_demands(request: Request):
         return RedirectResponse("/demands", status_code=303)
     if not user.authenticated:
         raise HTTPException(status_code=403, detail="Identidade institucional não disponível.")
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     center = DemandCenterService().personal(reader, user, base_url)
     return templates.TemplateResponse(
         request=request,
@@ -1984,7 +2000,7 @@ def demands_kanban_page(
 ):
     """Retorna somente os cards da página seguinte do quadro."""
 
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     selected_classification = classification or "PDS 2.0"
     center = DemandCenterService().list(
         reader,
@@ -2035,7 +2051,7 @@ def demands_kanban_column(
 ):
     """Carrega uma página limitada de uma única coluna do Kanban."""
 
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     kanban_service = KanbanService()
     kanban_column = kanban_service.column(column)
     if reader is None or kanban_column is None:
@@ -2106,7 +2122,7 @@ def kanban_transition_preview(
 ):
     """Pré-valida um gesto do Kanban; não altera a issue nem a coluna."""
 
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     if reader is None:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
     try:
@@ -2187,25 +2203,13 @@ def kanban_transition_preview(
 
 @app.get("/demands/{issue_id}")
 def demand_detail(request: Request, issue_id: int):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     detail = DemandCenterService().detail(reader, issue_id, base_url)
     action_assignees: list[object] = []
     action_priorities: list[object] = []
-    source_issue = None
-    if reader is not None and detail.issue is not None:
+    source_issue = detail.source_issue
+    if reader is not None and source_issue is not None:
         try:
-            source_issue = reader.issue(issue_id)
-            current_user = _current_user(request)
-            if (
-                (current_user.authenticated or _identity_enforced(ConfigManager().load()))
-                and not AuthorizationService().can(
-                    current_user, "view_demand", source_issue
-                )
-            ):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Você não participa do projeto desta demanda.",
-                )
             project = source_issue.project
             project_id = int(
                 project.get("id") if isinstance(project, dict) else getattr(project, "id")
@@ -2280,6 +2284,7 @@ def demand_detail(request: Request, issue_id: int):
         name="demand_detail.html",
         context=_context(
             request,
+            refresh_notifications=detail.error is None,
             detail=detail,
             engineering=traceability,
             governance=governance,
@@ -2558,7 +2563,7 @@ def _complement_evaluation_context(issue: object | None) -> dict[str, object]:
 
 
 def _process_document_context(request: Request, issue_id: int, document_key: str):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     if reader is None:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
     try:
@@ -2710,7 +2715,7 @@ async def attach_external_evidence(
 ):
     """Valida e associa evidências externas à issue oficial no Redmine."""
 
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     if reader is None:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
     issue = reader.issue(issue_id)
@@ -2789,11 +2794,21 @@ async def attach_external_evidence(
 
 @app.get("/engineering")
 def engineering(request: Request, issue_id: int | None = None):
+    user = _current_user(request)
+    if issue_id is not None and not user.demo:
+        reader, _, _ = _read_services(request)
+        if reader is None:
+            raise HTTPException(503, "Redmine indisponível.")
+        reader.issue(issue_id)
     service = _engineering_service()
     engineering_status = service.health_status()
-    selected_issue = issue_id or 18
+    selected_issue = issue_id if issue_id is not None else (18 if user.demo else None)
     try:
-        traceability = service.traceability(selected_issue, f"Demanda {selected_issue}")
+        traceability = (
+            service.traceability(selected_issue, f"Demanda {selected_issue}")
+            if selected_issue is not None
+            else None
+        )
     except EnterpriseArchitectUnavailableError as error:
         traceability = None
         error_message = str(error)
@@ -2847,12 +2862,14 @@ def _project_cockpit(request: Request, project_id: str, tab: str):
 
 @app.get("/projects/sema")
 def sema_project(request: Request, tab: str = "overview"):
-    return _project_cockpit(request, "sema", tab)
+    if _current_user(request).demo:
+        return _project_cockpit(request, "sema", tab)
+    return project_cockpit(request, "sema", tab)
 
 
 @app.get("/projects")
 def projects(request: Request, q: str | None = None, page: int = 1):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     center = ProjectCenterService().catalog(
         reader,
         base_url,
@@ -2876,7 +2893,7 @@ def portfolio(
     status: str | None = None,
     gate: str | None = None,
 ):
-    reader, _, _ = _services()
+    reader, _, _ = _read_services(request)
     management = ManagementDashboardService().build(
         reader,
         _current_user(request),
@@ -2898,7 +2915,7 @@ def portfolio(
 
 @app.get("/projects/{project_id}")
 def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     try:
         detail = ProjectCenterService().detail(reader, project_id, base_url)
     except (httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -3039,7 +3056,7 @@ def governance_profiles(
     current_user = _current_user(request)
     project_names: dict[int, str] = {}
     if not current_user.demo and current_user.project_roles:
-        reader, _, _ = _services()
+        reader, _, _ = _read_services(request)
         if reader is not None:
             try:
                 project_names = {int(item.id): str(item.name) for item in reader.projects()}
@@ -3088,7 +3105,7 @@ def governance_traceability(request: Request, demand_key: str):
 
 @app.get("/demands/{issue_id}/traceability")
 def demand_traceability(request: Request, issue_id: int):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     detail = DemandCenterService().detail(reader, issue_id, base_url)
     if detail.error or detail.issue is None:
         raise HTTPException(status_code=detail.status_code, detail=detail.error)
@@ -3096,18 +3113,7 @@ def demand_traceability(request: Request, issue_id: int):
         raise HTTPException(
             status_code=404, detail="Rastreabilidade PDS indisponível para esta demanda."
         )
-    try:
-        source_issue = reader.issue(issue_id)
-    except httpx.HTTPError as error:
-        raise HTTPException(
-            status_code=503, detail="Não foi possível consultar a demanda no Redmine."
-        ) from error
-    user = _current_user(request)
-    if (
-        user.authenticated or _identity_enforced(ConfigManager().load())
-    ) and not AuthorizationService().can(user, "view_demand", source_issue):
-        raise HTTPException(status_code=403, detail="Você não participa do projeto desta demanda.")
-    trace = DemandTraceabilityService().build(source_issue, detail.workflow)
+    trace = DemandTraceabilityService().build(detail.source_issue, detail.workflow)
     return templates.TemplateResponse(
         request=request,
         name="demand_traceability.html",
@@ -3133,7 +3139,7 @@ def demand_print_report(request: Request, demand_key: str):
 
 @app.get("/demo/workflow")
 def workflow_demo(request: Request):
-    reader, _, base_url = _services()
+    reader, _, base_url = _read_services(request)
     center = DemandCenterService().list(reader, DemandFilters(), base_url)
     return templates.TemplateResponse(
         request=request,

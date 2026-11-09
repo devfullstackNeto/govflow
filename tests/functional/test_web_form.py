@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.modules.redmine.application.evidence_service import (
@@ -48,6 +49,7 @@ class FakeWriter:
         return CreatedIssue(id=9, subject=demand.title)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     writer = FakeWriter()
     monkeypatch.setattr(
@@ -87,6 +89,7 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     assert "Impacto percebido: Alto" in writer.demand.description
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_creation_accepts_multiple_evidence_and_displays_confirmed_ids(monkeypatch) -> None:
     writer = FakeWriter()
     captured = []

@@ -58,6 +58,8 @@ class Reader:
             _issue(2, 1, "Bloqueada"),
             _issue(3, 2, "Encerrada"),
         ]
+        if kwargs.get("project_id") is not None:
+            issues = [item for item in issues if item.project["id"] == kwargs["project_id"]]
         return IssuePage(
             issues=issues if kwargs["offset"] == 0 else [],
             total_count=len(issues),
@@ -100,6 +102,7 @@ def test_real_identity_limits_dashboard_to_membership_projects():
     )
 
     assert {int(issue.project["id"]) for issue in data.issues} == {1}
+    assert data.total_available == 2
     assert data.global_scope is False
     assert data.scope_label == "Projetos associados às memberships do usuário"
 

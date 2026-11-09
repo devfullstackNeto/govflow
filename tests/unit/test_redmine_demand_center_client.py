@@ -9,6 +9,7 @@ def test_client_reads_one_filtered_page_and_issue_journals() -> None:
         assert request.method == "GET"
         if request.url.path == "/issues.json":
             assert request.url.params["project_id"] == "1"
+            assert request.url.params["subproject_id"] == "!*"
             assert request.url.params["status_id"] == "open"
             assert request.url.params["tracker_id"] == "3"
             assert request.url.params["priority_id"] == "4"

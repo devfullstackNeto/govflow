@@ -45,12 +45,13 @@ class RedminePaginator:
         limit: int,
         offset: int,
         params: Mapping[str, Scalar | None] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> RedminePage[Model]:
         if limit <= 0 or offset < 0:
             raise RedminePaginationError("Limit e offset da paginação são inválidos.")
         query: dict[str, Scalar] = {"limit": limit, "offset": offset}
         query.update({name: value for name, value in (params or {}).items() if value is not None})
-        response = self._client.get(endpoint, params=query)
+        response = self._client.get(endpoint, params=query, headers=headers)
         response.raise_for_status()
         if self._response_observer:
             self._response_observer(response)

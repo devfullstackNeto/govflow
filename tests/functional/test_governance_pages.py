@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -7,6 +8,7 @@ from app.web import main
 app = main.app
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_governance_dashboard_and_gate_filters() -> None:
     client = TestClient(app)
     dashboard = client.get("/governance")
@@ -20,6 +22,7 @@ def test_governance_dashboard_and_gate_filters() -> None:
     assert ">Liberado<" not in blocked.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_inconsistency_filter_and_traceability_matrix() -> None:
     client = TestClient(app)
     inconsistencies = client.get("/governance/inconsistencies?severity=M%C3%A9dia")
@@ -33,6 +36,7 @@ def test_inconsistency_filter_and_traceability_matrix() -> None:
     assert "REQ-SGLA-001" in traceability.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_traceability_without_requirements_uses_not_calculated_empty_state() -> None:
     response = TestClient(app).get("/governance/traceability/DEM-SGLA-002")
 
@@ -43,6 +47,7 @@ def test_traceability_without_requirements_uses_not_calculated_empty_state() -> 
     assert "requisitos/RNFs" not in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_print_export_and_full_cycle_are_non_automatic() -> None:
     client = TestClient(app)
     report = client.get("/reports/demands/DEM-SGLA-001/print")
@@ -56,12 +61,14 @@ def test_print_export_and_full_cycle_are_non_automatic() -> None:
     assert "nenhuma transição é executada" in full_cycle.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_unknown_traceability_demand_returns_404() -> None:
     response = TestClient(app).get("/governance/traceability/UNKNOWN")
 
     assert response.status_code == 404
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_governance_search_filters_preserve_values_in_url_form() -> None:
     response = TestClient(app).get(
         "/governance?q=DEM-SGLA-001&gate=Liberado&checklist=complete&requirement=REQ-SGLA"

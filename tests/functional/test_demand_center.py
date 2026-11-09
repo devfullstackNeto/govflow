@@ -5,6 +5,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
+from app.web.services.notification_service import NotificationService
+
+
+@pytest.fixture(autouse=True)
+def isolate_demand_queries_from_notification_refresh(monkeypatch):
+    monkeypatch.setattr(NotificationService, "refresh_recent", lambda *_args: 0)
 
 
 def _issue(issue_id: int = 9) -> SimpleNamespace:
@@ -56,6 +62,7 @@ class Reader:
         return _issue(issue_id)
 
 
+@pytest.mark.usefixtures("demo_portal")
 @pytest.mark.parametrize("text", ["17006", "#17006"])
 def test_demand_center_resolves_exact_issue_id_without_subject_search(
     monkeypatch,
@@ -72,6 +79,7 @@ def test_demand_center_resolves_exact_issue_id_without_subject_search(
     assert "#17006" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_center_keeps_text_search_for_subject(monkeypatch) -> None:
     reader = Reader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
@@ -93,6 +101,7 @@ def test_direct_issue_accepts_tracker_inside_redmine_multi_id_filter() -> None:
     )
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_center_lists_first_page_without_filters(monkeypatch) -> None:
     reader = Reader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
@@ -105,6 +114,7 @@ def test_demand_center_lists_first_page_without_filters(monkeypatch) -> None:
     assert reader.kwargs["status_id"] is None
 
 
+@pytest.mark.usefixtures("demo_portal")
 @pytest.mark.parametrize(
     ("query", "project_id", "status_id"),
     [
@@ -129,6 +139,7 @@ def test_demand_center_accepts_independent_project_and_status_filters(
     assert reader.kwargs["status_id"] == status_id
 
 
+@pytest.mark.usefixtures("demo_portal")
 @pytest.mark.parametrize("query", ["tracker_id=", "priority_id=", "assigned_to_id="])
 def test_demand_center_treats_empty_optional_ids_as_no_filter(
     monkeypatch,
@@ -145,6 +156,7 @@ def test_demand_center_treats_empty_optional_ids_as_no_filter(
     assert reader.kwargs["assigned_to_id"] is None
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_center_lists_real_fields_and_combined_filters(monkeypatch) -> None:
     reader = Reader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
@@ -166,6 +178,7 @@ def test_demand_center_lists_real_fields_and_combined_filters(monkeypatch) -> No
     assert reader.kwargs["assigned_to_id"] == 5
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_center_preserves_status_filter_and_pagination(monkeypatch) -> None:
     reader = Reader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
@@ -178,6 +191,7 @@ def test_demand_center_preserves_status_filter_and_pagination(monkeypatch) -> No
     assert "Limpar filtros" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_detail_displays_journals_and_redmine_link(monkeypatch) -> None:
     reader = Reader()
     issue = _issue()
@@ -211,6 +225,7 @@ def test_demand_detail_displays_journals_and_redmine_link(monkeypatch) -> None:
     assert "/static/js/demand_actions.js" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_detail_separates_process_documents_and_external_evidence(
     monkeypatch,
 ) -> None:
@@ -426,6 +441,7 @@ def test_priority_and_planning_dialogs_use_inherited_structured_context(
     assert expected in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_detail_shows_journal_limitation_when_not_returned(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
 
@@ -617,6 +633,7 @@ def test_analyze_dialog_becomes_complement_evaluation_after_response(monkeypatch
     assert "Complementação parcialmente atendida" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_demand_detail_handles_not_found_and_redmine_unavailable(monkeypatch) -> None:
     reader = Reader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
@@ -635,6 +652,7 @@ def test_demand_detail_handles_not_found_and_redmine_unavailable(monkeypatch) ->
     assert "Dados indisponíveis" in unavailable.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_workflow_demo_lists_live_demands_without_writing(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
 

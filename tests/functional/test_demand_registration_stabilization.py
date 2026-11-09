@@ -1,12 +1,14 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
 from app.web.services.demand_draft_service import DemandDraftService
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_uses_full_width_contextual_help_and_oriented_fields() -> None:
     response = TestClient(main.app).get("/demands/new")
 

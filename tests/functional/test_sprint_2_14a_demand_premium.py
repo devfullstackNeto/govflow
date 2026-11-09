@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web.main import app
@@ -5,6 +6,7 @@ from app.web.main import app
 client = TestClient(app)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_new_demand_has_premium_journey_and_reactive_coach():
     response = client.get("/demands/new")
     assert response.status_code == 200
@@ -22,6 +24,7 @@ def test_new_demand_has_premium_journey_and_reactive_coach():
         assert marker in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_problem_step_has_semantic_cards_counters_and_optional_context():
     response = client.get("/demands/new")
     for text in (
@@ -38,6 +41,7 @@ def test_problem_step_has_semantic_cards_counters_and_optional_context():
     assert response.text.count("data-count-output") == 4
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_sema_project_has_executive_hero_metadata():
     response = client.get("/projects/sema")
     assert response.status_code == 200

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -19,6 +20,7 @@ class Reader:
         return SimpleNamespace(issues=[], total_count=0)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_dashboard_renders_charts_links_and_empty_states(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), None, "http://redmine"))
     response = TestClient(main.app).get("/")
@@ -31,6 +33,7 @@ def test_dashboard_renders_charts_links_and_empty_states(monkeypatch) -> None:
     assert "Sem dados" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_dashboard_returns_http_200_when_redmine_fails(monkeypatch) -> None:
     class FailingReader:
         def overview(self):
@@ -46,6 +49,7 @@ def test_dashboard_returns_http_200_when_redmine_fails(monkeypatch) -> None:
     assert "Redmine indisponível" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_dashboard_renders_issue_link(monkeypatch) -> None:
     class ReaderWithIssue(Reader):
         def issues_page(self, **kwargs):

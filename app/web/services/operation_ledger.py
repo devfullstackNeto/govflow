@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
@@ -14,7 +15,7 @@ class OperationLedger:
         """Retorna se a reserva é nova e o ID já confirmado, quando existir."""
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.path, timeout=10) as database:
+        with closing(sqlite3.connect(self.path, timeout=10)) as database, database:
             database.execute(
                 "CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, issue_id INTEGER)"
             )
@@ -29,7 +30,7 @@ class OperationLedger:
             return False, row[0] if row else None
 
     def complete(self, key: str, issue_id: int) -> None:
-        with sqlite3.connect(self.path, timeout=10) as database:
+        with closing(sqlite3.connect(self.path, timeout=10)) as database, database:
             database.execute(
                 "UPDATE operations SET issue_id = ? WHERE key = ? AND issue_id IS NULL",
                 (issue_id, key),
@@ -38,7 +39,7 @@ class OperationLedger:
     def release(self, key: str) -> None:
         """Libera apenas erros conhecidos antes da criação da issue."""
 
-        with sqlite3.connect(self.path, timeout=10) as database:
+        with closing(sqlite3.connect(self.path, timeout=10)) as database, database:
             database.execute(
                 "DELETE FROM operations WHERE key = ? AND issue_id IS NULL", (key,)
             )

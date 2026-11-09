@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from starlette.requests import Request
 
 from app.modules.redmine.application.models import CreatedIssue
@@ -67,6 +68,7 @@ def _create(**overrides):
     return main.create_demand(_request(), **values)
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_invalid_validation_does_not_call_use_case(monkeypatch) -> None:
     writer = Writer()
     monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
@@ -77,6 +79,7 @@ def test_invalid_validation_does_not_call_use_case(monkeypatch) -> None:
     assert writer.called is False
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_valid_validation_calls_use_case(monkeypatch) -> None:
     writer = Writer()
     monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
@@ -87,6 +90,7 @@ def test_valid_validation_calls_use_case(monkeypatch) -> None:
     assert writer.called is True
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_problem_frequency_is_registered_in_structured_description(monkeypatch) -> None:
     writer = Writer()
     monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
@@ -97,6 +101,7 @@ def test_problem_frequency_is_registered_in_structured_description(monkeypatch) 
     assert "Frequência do problema: Diária" in writer.demand.description
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_catalogue_failure_does_not_call_use_case(monkeypatch) -> None:
     class UnavailableReader(Reader):
         def demand_options(self):

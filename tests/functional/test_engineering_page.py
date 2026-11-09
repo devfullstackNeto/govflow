@@ -1,8 +1,10 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web.main import app
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_engineering_central_and_traceability_are_available() -> None:
     client = TestClient(app)
     central = client.get("/engineering")

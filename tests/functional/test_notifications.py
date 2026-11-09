@@ -1,13 +1,19 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.infrastructure.configuration.settings import Settings
 from app.modules.identity import CurrentUser, DemoRole
 from app.web import main
+from app.web.services import notification_service
 from app.web.services.notification_service import NotificationService
 from app.web.services.notification_store import Notification
 
 
 def _setup(monkeypatch, tmp_path):
+    _freeze_clock(monkeypatch, datetime(2026, 10, 19, 11, tzinfo=UTC))
     path = tmp_path / "notifications.sqlite3"
     settings = Settings(demo_mode=True, notification_store_path=path)
     monkeypatch.setattr(
@@ -58,6 +64,42 @@ def _setup(monkeypatch, tmp_path):
         ]
     )
     return TestClient(main.app), service
+
+
+def _freeze_clock(monkeypatch, instant):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(notification_service, "datetime", Clock)
+
+
+@pytest.mark.parametrize(
+    "elapsed, expected",
+    [
+        (timedelta(days=7, seconds=-1), True),
+        (timedelta(days=7), True),
+        (timedelta(days=7, seconds=1), False),
+    ],
+)
+def test_seven_day_boundary_across_cuiaba_midnight(monkeypatch, tmp_path, elapsed, expected):
+    client, service = _setup(monkeypatch, tmp_path)
+    # Cuiabá at the test date is UTC-04. The same instant is already the next day in UTC.
+    local = datetime(2026, 11, 1, 23, 59, 59, tzinfo=timezone(timedelta(hours=-4)))
+    _freeze_clock(monkeypatch, local.astimezone(UTC) + elapsed)
+    original = service.store.list_for("demo:Analista CSTI")[0]
+    service.store.add([
+        replace(original, id=None, event_key="local", issue_id=20000,
+                message="LIMIAR-CUIABA", occurred_at=local.isoformat()),
+        replace(original, id=None, event_key="utc", issue_id=20001,
+                message="LIMIAR-UTC", occurred_at=local.astimezone(UTC).isoformat()),
+    ])
+    response = client.get("/notifications", params={"view": "all", "period": 7})
+    results = response.text.split('<section class="notification-results"', 1)[1]
+    assert response.status_code == 200
+    assert ("LIMIAR-CUIABA" in results) is expected
+    assert ("LIMIAR-UTC" in results) is expected
 
 
 def test_central_filters_counter_read_and_direct_link(monkeypatch, tmp_path):

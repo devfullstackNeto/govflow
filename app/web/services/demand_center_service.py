@@ -182,6 +182,7 @@ class DemandDetailData:
     documents: tuple[ProcessDocumentView, ...]
     error: str | None
     status_code: int
+    source_issue: object | None = None
 
 
 class DemandCenterService:
@@ -337,6 +338,7 @@ class DemandCenterService:
                 ),
                 None,
                 200,
+                issue,
             )
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 404:

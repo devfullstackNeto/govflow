@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.modules.redmine.application.models import CreatedIssue
@@ -37,6 +38,7 @@ class Writer:
         return CreatedIssue(id=77, subject="Demanda")
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), Writer(), "http://redmine"))
     response = TestClient(main.app).post(
@@ -66,6 +68,7 @@ def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
     assert 'localStorage.removeItem("govflow-demand-draft")' in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_writer_failure_returns_sanitized_error_page(monkeypatch) -> None:
     class FailedWriter:
         def execute(self, _demand):

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -36,6 +37,7 @@ class Writer:
         raise AssertionError("A escrita não deve ser chamada quando a validação falha.")
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_preserves_values_and_renders_accessible_errors(monkeypatch) -> None:
     writer = Writer()
     monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
@@ -79,6 +81,7 @@ def test_wizard_preserves_values_and_renders_accessible_errors(monkeypatch) -> N
     assert 'data-server-error-step="1"' in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_preserves_draft_ids_and_frequency_after_server_error(monkeypatch) -> None:
     writer = Writer()
     monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))

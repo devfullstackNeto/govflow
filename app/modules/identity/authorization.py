@@ -69,6 +69,7 @@ class AuthorizationService:
     _GRANTS = {
         "create_demand": {DemoRole.DEMANDANTE, DemoRole.GESTOR, DemoRole.ADMINISTRADOR},
         "view_demand": set(DemoRole),
+        "view_project": set(DemoRole),
         "view_history": set(DemoRole),
         "add_evidence": {
             DemoRole.DEMANDANTE,
@@ -203,6 +204,8 @@ class AuthorizationService:
             return user.role in allowed_roles
 
         project_id = self._nested_id(resource, "project")
+        if resource is not None and project_id is None:
+            return False
         roles = user.roles_for(project_id) if project_id is not None else user.all_roles
         if not roles.intersection(allowed_roles):
             return False

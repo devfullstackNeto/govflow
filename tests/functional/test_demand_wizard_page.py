@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.web import main
@@ -26,6 +27,7 @@ class Reader:
         )
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_renders_read_only_catalogues(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
     response = TestClient(main.app).get("/demands/new")
@@ -40,6 +42,7 @@ def test_wizard_renders_read_only_catalogues(monkeypatch) -> None:
     assert "/static/js/demand_wizard.js" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_warns_when_demand_tracker_is_unavailable(monkeypatch) -> None:
     class ReaderWithoutDemand(Reader):
         def trackers(self):
@@ -56,6 +59,7 @@ def test_wizard_warns_when_demand_tracker_is_unavailable(monkeypatch) -> None:
     assert "PDS</option>" not in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_offers_project_search_for_a_large_catalog(monkeypatch) -> None:
     class ManyProjectsReader(Reader):
         def demand_options(self):
@@ -79,6 +83,7 @@ def test_wizard_offers_project_search_for_a_large_catalog(monkeypatch) -> None:
     assert "Projeto 13" in response.text
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wizard_exposes_accessible_navigation_and_review_structure(monkeypatch) -> None:
     monkeypatch.setattr(main, "_services", lambda: (Reader(), object(), "http://redmine"))
     response = TestClient(main.app).get("/demands/new")

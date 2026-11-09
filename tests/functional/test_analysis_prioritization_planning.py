@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.modules.redmine.application.gate_service import (
@@ -234,6 +235,7 @@ def test_blocked_gate_does_not_leave_an_institutional_journal(monkeypatch) -> No
     assert writer.calls == []
 
 
+@pytest.mark.usefixtures("demo_portal")
 def test_wsjf_endpoint_uses_the_same_server_service() -> None:
     response = TestClient(main.app).get(
         "/api/institutional-priority/wsjf",
