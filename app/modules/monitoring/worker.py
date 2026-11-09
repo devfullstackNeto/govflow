@@ -186,8 +186,9 @@ class Monitor:
             if active
             else ("excluída pela política" if excluded else "encerrada ou fora do PDS")
         )
-        if active and due:
+        if active and (level or due):
             disposition = "inativa"
+        if active and due:
             if budget > 0 and level < policy.max_alerts:
                 candidates, manager_missing = self._targets(issue, policy, level + 1)
                 targets = candidates[:budget]

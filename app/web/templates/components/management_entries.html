@@ -1,0 +1,6 @@
+<section class="dashboard-section distribution-panel" aria-label="Entradas por mês">
+  <header><div><h2>Entradas por mês</h2><p>Data de criação no Redmine, em Cuiabá, nas demandas do recorte.</p></div></header>
+  {% for item in management.distributions.get('entries', ()) %}
+  <div class="distribution-row"><span>{{ item.label }}</span><div><i style="width:{{ item.percent }}%"></i></div><strong>{{ item.value }}</strong></div>
+  {% else %}<p class="interface-state">Sem datas de entrada disponíveis.</p>{% endfor %}
+</section>

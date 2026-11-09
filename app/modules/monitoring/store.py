@@ -1,5 +1,7 @@
 """SQLite transactions shared with the existing Central de Notificações."""
 
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +44,7 @@ CREATE TABLE IF NOT EXISTS monitor_event (
     internal INTEGER NOT NULL, email INTEGER NOT NULL, resolution TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS monitor_recipient_window ON monitor_event(recipient, created);
+CREATE INDEX IF NOT EXISTS monitor_issue_episode ON monitor_event(issue, episode);
 CREATE TABLE IF NOT EXISTS monitor_outbox (
     key TEXT PRIMARY KEY REFERENCES monitor_event(key), status TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, updated INTEGER NOT NULL,
@@ -164,6 +167,28 @@ class MonitorStore:
     def snapshot(self, issue: int):
         with self._central._connect() as db:
             return db.execute("SELECT * FROM monitor_issue WHERE issue=?", (issue,)).fetchone()
+
+    @staticmethod
+    def management_snapshot(path: Path, issue_ids):
+        """Return the observations for a bounded, caller-authorized issue sample."""
+        if not issue_ids:
+            return (), ()
+        marks = ",".join("?" for _ in issue_ids)
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            observations = db.execute(
+                f"SELECT * FROM monitor_issue WHERE issue IN ({marks})", issue_ids
+            ).fetchall()
+            events = db.execute(
+                "SELECT e.issue, e.project, e.episode, e.kind, o.status, COUNT(*) AS quantity "
+                "FROM monitor_event e JOIN monitor_issue i ON e.issue=i.issue "
+                "AND e.project=i.project AND e.episode=i.episode "
+                "LEFT JOIN monitor_outbox o ON o.key=e.key "
+                f"WHERE e.issue IN ({marks}) "
+                "GROUP BY e.issue, e.project, e.episode, e.kind, o.status", issue_ids,
+            ).fetchall()
+        return observations, events
 
     def observe(
         self,

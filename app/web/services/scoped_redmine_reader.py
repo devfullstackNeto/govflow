@@ -1,6 +1,8 @@
 """Read project and issue data within the authenticated user's project grants."""
 
 from datetime import UTC, datetime
+from heapq import merge
+from itertools import islice
 from types import SimpleNamespace
 
 import httpx
@@ -194,6 +196,27 @@ class ScopedRedmineReader:
             # Totals from a response that crossed the project boundary are unsafe too.
             raise ValueError("Resposta Redmine fora do escopo do projeto.")
         return page
+
+    def management_sample(self, limit: int, **filters) -> tuple[list, int]:
+        """Merge authorized project streams without rereading their prefixes."""
+        sort = {**filters, "sort": "updated_on:desc,id:desc"}
+        size = 25
+        first = [
+            (project, self._project_page(project, size, 0, sort))
+            for project in sorted(self._user.project_ids)
+        ]
+
+        def stream(project, page):
+            offset = 0
+            while page.issues:
+                yield from page.issues
+                offset += len(page.issues)
+                if offset >= min(limit, page.total_count):
+                    break
+                page = self._project_page(project, size, offset, sort)
+
+        rows = merge(*(stream(project, page) for project, page in first), key=_order, reverse=True)
+        return list(islice(rows, limit)), sum(page.total_count for _, page in first)
 
     def project_details(self, project_id):
         self._require_project(project_id)

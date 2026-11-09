@@ -120,8 +120,11 @@ class MyWorkService:
                         str((getattr(issue, "status", None) or {}).get("name") or ""),
                         issue,
                     )
-                    or str((getattr(issue, "status", None) or {}).get("name") or "")
-                    == "Bloqueada")
+                    or (
+                        str((getattr(issue, "status", None) or {}).get("name") or "") == "Bloqueada"
+                        and (getattr(issue, "assigned_to", None) or {}).get("id")
+                        == user.redmine_user_id
+                    ))
                 ]
             items = tuple(self._item(issue) for issue in issues)
             blocked = tuple(item for item in items if item.stage == "Bloqueada")

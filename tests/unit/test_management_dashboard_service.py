@@ -1,11 +1,15 @@
+from datetime import UTC, datetime, timedelta
+from time import perf_counter
 from types import SimpleNamespace
 
 from app.modules.identity import CurrentUser, DemoRole, ProjectRoleAssignment
+from app.modules.monitoring.store import MonitorStore
 from app.modules.redmine.application.models import Issue, IssuePage
 from app.web.services.management_dashboard_service import (
     DashboardFilters,
     ManagementDashboardService,
 )
+from app.web.services.scoped_redmine_reader import ScopedRedmineReader
 
 
 def _issue(identifier: int, project_id: int, status: str, *, assigned: bool = True):
@@ -117,3 +121,121 @@ def test_filters_affect_every_projection_coherently():
     assert data.loaded_count == 1
     assert {item.label for item in data.distributions["project"]} == {"Projeto 2"}
     assert data.portfolio[0].identifier == "p2"
+
+
+def test_entry_period_uses_local_midnight_and_ignores_technical_update():
+    service = ManagementDashboardService()
+    now = datetime(2026, 11, 10, 3, 59, tzinfo=UTC)
+    after_midnight = _issue(1, 1, "Nova").model_copy(
+        update={"created_on": "2026-11-09T04:00:00Z"}
+    )
+    previous_day = _issue(2, 1, "Nova").model_copy(
+        update={"created_on": "2026-11-09T03:59:59Z", "updated_on": now.isoformat()}
+    )
+    assert service._apply_filters(
+        [previous_day, after_midnight], DashboardFilters(period_days=1), now,
+    ) == [after_midnight]
+
+
+def test_monitor_join_uses_only_current_authorized_issue_and_episode(tmp_path):
+    user = CurrentUser(
+        "Analista", DemoRole.ANALISTA, demo=False, redmine_user_id=9,
+        project_roles=(ProjectRoleAssignment(1, frozenset({DemoRole.ANALISTA})),),
+    )
+    monitor = MonitorStore(tmp_path / "monitor.sqlite3")
+    now = datetime.now(UTC)
+    with monitor._central._connect() as db:
+        db.executemany(
+            "INSERT INTO monitor_issue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                (1, 1, "Nova", 0, "current", now.isoformat(), 4, None, None, 1,
+                 "em acompanhamento", int(now.timestamp())),
+                (2, 1, "Bloqueada", 42, "old-owner", now.isoformat(), 4, None, None, 1,
+                 "inativa", int(now.timestamp())),
+                (3, 2, "Encerrada", 9, "private", now.isoformat(), 4, None, None, 1,
+                 "inativa", int(now.timestamp())),
+            ),
+        )
+        db.executemany(
+            "INSERT INTO monitor_event VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                ("current-email", "current", 1, 1, 8, 2, 1,
+                 "inactivity_escalation", int(now.timestamp()), 1, 1, "resolved"),
+                ("previous-email", "previous", 1, 1, 8, 2, 1,
+                 "inactivity_escalation", int(now.timestamp()), 1, 1, "resolved"),
+            ),
+        )
+        db.executemany(
+            "INSERT INTO monitor_outbox VALUES (?, 'uncertain', 1, 0, 0, NULL, NULL, NULL)",
+            [("current-email",), ("previous-email",)],
+        )
+    data = ManagementDashboardService().build(
+        Reader(), user, DashboardFilters(period_days=None),
+        settings=SimpleNamespace(
+            monitor_project_ids="1,2", notification_store_path=tmp_path / "monitor.sqlite3",
+        ),
+    )
+    assert [issue.id for issue in data.inactive_issues] == [1]
+    assert data.portfolio[0].inactive == 1
+    metrics = {metric.key: metric.value for metric in data.inactivity}
+    assert metrics["monitored"] == metrics["escalations"] == metrics["smtp_uncertain"] == 1
+    assert "stale" not in {metric.key for metric in data.process_health}
+    filtered = ManagementDashboardService().build(
+        Reader(), user, DashboardFilters(period_days=None, inactivity="inactive"),
+        settings=SimpleNamespace(
+            monitor_project_ids="1,2", notification_store_path=tmp_path / "monitor.sqlite3",
+        ),
+    )
+    assert [issue.id for issue in filtered.issues] == [1]
+
+
+def test_management_sample_limits_requests_and_matches_global_order():
+    size = 15_000
+    projects = 178
+    now = datetime(2026, 11, 9, tzinfo=UTC)
+    grouped = {project: [] for project in range(1, projects + 1)}
+    for identifier in range(size, 0, -1):
+        project = identifier % projects + 1
+        grouped[project].append(_issue(identifier, project, "Nova").model_copy(
+            update={"updated_on": (now + timedelta(seconds=identifier)).isoformat()},
+        ))
+
+    class PagedReader:
+        def __init__(self):
+            self.calls = []
+
+        def issues_page(self, project_id, offset, limit, **_):
+            self.calls.append((project_id, offset))
+            rows = grouped[project_id]
+            return IssuePage(
+                issues=rows[offset:offset + limit], offset=offset, limit=limit,
+                total_count=len(rows),
+            )
+
+    provider = PagedReader()
+    role = DemoRole.ANALISTA
+    user = CurrentUser(
+        "Analista", role, demo=False, redmine_user_id=9,
+        project_roles=tuple(
+            ProjectRoleAssignment(project, frozenset({role})) for project in grouped
+        ),
+    )
+    reader = ScopedRedmineReader(provider, user)
+    baseline_started = perf_counter()
+    previous = []
+    for offset in range(0, 500, 100):
+        previous.extend(reader.issues_page(limit=100, offset=offset).issues)
+    baseline_elapsed = perf_counter() - baseline_started
+    previous_calls = len(provider.calls)
+    provider.calls.clear()
+    started = perf_counter()
+    rows, total = reader.management_sample(500)
+    elapsed = perf_counter() - started
+    assert total == size
+    assert [item.id for item in rows] == list(range(size, size - 500, -1))
+    assert [item.id for item in rows] == [item.id for item in previous]
+    assert previous_calls == 5 * projects
+    assert len(provider.calls) == len(set(provider.calls)) == projects
+    print(f"synthetic projects={projects} issues={size} sample={len(rows)} "
+          f"before_calls={previous_calls} before_seconds={baseline_elapsed:.4f} "
+          f"after_calls={len(provider.calls)} after_seconds={elapsed:.4f}")

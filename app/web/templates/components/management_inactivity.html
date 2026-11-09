@@ -1,0 +1,20 @@
+<section class="dashboard-section" aria-label="Monitoramento de inatividade">
+  <header><div><p class="eyebrow">Monitor de Inatividade</p><h2>Acompanhamento de demandas</h2>
+  <p>Últimas observações compatíveis com o estado e o responsável atuais. Inatividade e vencimento são apurados separadamente.</p></div></header>
+  {% if monitoring.inactivity %}
+  <div class="process-health">
+    {% for metric in monitoring.inactivity %}
+    <article><span>{{ metric.label }}</span><strong>{{ metric.display }}</strong></article>
+    {% endfor %}
+  </div>
+  {% if monitoring.inactive_issues %}
+  <details><summary>Ver demandas inativas</summary><ul>
+    {% for issue in monitoring.inactive_issues %}
+    <li><a href="/demands/{{ issue.id }}">#{{ issue.id }} · {{ issue.subject }}</a> · {{ issue.age }} dia(s) sem ação na última observação, conforme a política</li>
+    {% endfor %}
+  </ul></details>
+  {% endif %}
+  {% else %}
+  <p class="interface-state">Sem observações recentes do monitor neste recorte.</p>
+  {% endif %}
+</section>

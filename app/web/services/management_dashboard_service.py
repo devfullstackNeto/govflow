@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from app.modules.identity import AuthorizationService, CurrentUser
+from app.modules.monitoring.store import MonitorStore
+from app.modules.monitoring.worker import configured_projects
 from app.modules.redmine.application.gate_service import GateService, GateState
 from app.modules.redmine.application.issue_classification_service import (
     IssueClassification,
@@ -28,6 +33,7 @@ from app.web.services.workflow_progress_service import (
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 100
 MAX_ISSUES = 500
+CUIABA = ZoneInfo("America/Cuiaba")
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,7 @@ class DashboardFilters:
     priority_id: int | None = None
     risk: str | None = None
     gate: str | None = None
+    inactivity: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +79,13 @@ class Distribution:
 
 
 @dataclass(frozen=True)
+class InactiveDemand:
+    id: int
+    subject: str
+    age: int
+
+
+@dataclass(frozen=True)
 class ProjectPortfolioRow:
     id: int
     name: str
@@ -86,6 +100,7 @@ class ProjectPortfolioRow:
     pending_gates: int | None
     risks: int
     updated_at: str
+    inactive: int | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +130,8 @@ class ManagementDashboard:
     truncated: bool
     error: str | None = None
     issues: tuple[object, ...] = ()
+    inactivity: tuple[Metric, ...] = ()
+    inactive_issues: tuple[InactiveDemand, ...] = ()
 
 
 class ManagementDashboardService:
@@ -196,6 +213,8 @@ class ManagementDashboardService:
         reader: RedmineReadService | None,
         user: CurrentUser,
         filters: DashboardFilters | None = None,
+        *,
+        settings=None,
     ) -> ManagementDashboard:
         selected = filters or DashboardFilters()
         if reader is None:
@@ -205,7 +224,6 @@ class ManagementDashboardService:
         try:
             projects, priorities, statuses = reader.demand_options()
             projects = self._visible_projects(projects, user)
-            users = self._optional(lambda: reader.users())
             tracker = IssueClassificationService().tracker_filter(
                 IssueClassification.PDS,
                 reader.trackers(),
@@ -220,7 +238,17 @@ class ManagementDashboardService:
                 issues = [
                     issue for issue in issues if self._nested_id(issue, "project") in visible_ids
                 ]
-            issues = self._apply_filters(issues, selected)
+            now = datetime.now(UTC)
+            issues = self._apply_filters(issues, selected, now)
+            activity, inactive, observed_projects = self._inactivity(
+                issues, settings, now, user.demo, selected.inactivity,
+            )
+            if selected.inactivity == "inactive":
+                issues = [issue for issue in issues if self._value(issue, "id") in inactive]
+            users = {
+                self._nested_id(issue, "assigned_to"): self._name(self._value(issue, "assigned_to"))
+                for issue in issues if self._nested_id(issue, "assigned_to")
+            }
             areas = self._distinct_field(issues, ("área solicitante", "area solicitante", "área"))
             risks = self._distinct_field(issues, ("risco", "criticidade", "nível de risco"))
             gate_states = self._gate_states(issues)
@@ -228,7 +256,10 @@ class ManagementDashboardService:
                 tuple(projects),
                 tuple(priorities),
                 tuple(statuses),
-                tuple(users),
+                tuple(
+                    {"id": identifier, "firstname": name}
+                    for identifier, name in sorted(users.items(), key=lambda pair: pair[1])
+                ),
                 areas,
                 risks,
             )
@@ -238,7 +269,7 @@ class ManagementDashboardService:
                 self._flow_metrics(issues),
                 self._health(issues, gate_states),
                 self._distributions(issues),
-                self._portfolio(projects, issues, gate_states),
+                self._portfolio(projects, issues, gate_states, inactive, observed_projects),
                 self.DEFINITIONS,
                 options,
                 self._global_scope(user),
@@ -247,6 +278,14 @@ class ManagementDashboardService:
                 total_available,
                 total_available > MAX_ISSUES,
                 issues=tuple(issues),
+                inactivity=activity,
+                inactive_issues=tuple(
+                    InactiveDemand(
+                        identifier, str(self._value(issue, "subject")), inactive[identifier],
+                    )
+                    for issue in issues
+                    if (identifier := self._value(issue, "id")) in inactive
+                ),
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as error:
             LOGGER.warning("Falha sanitizada no dashboard gerencial: %s", type(error).__name__)
@@ -257,6 +296,11 @@ class ManagementDashboardService:
             )
 
     def _load_issues(self, reader, filters, tracker_id):
+        if isinstance(reader, ScopedRedmineReader) and filters.project_id is None:
+            return reader.management_sample(
+                MAX_ISSUES, status_id="*", tracker_id=tracker_id,
+                priority_id=filters.priority_id, assigned_to_id=filters.assigned_to_id,
+            )
         issues: list[object] = []
         offset = 0
         total = 0
@@ -278,9 +322,10 @@ class ManagementDashboardService:
                 break
         return issues, total
 
-    def _apply_filters(self, issues, filters):
+    def _apply_filters(self, issues, filters, now):
         since = (
-            datetime.now(UTC) - timedelta(days=filters.period_days) if filters.period_days else None
+            now.astimezone(CUIABA).date() - timedelta(days=filters.period_days - 1)
+            if filters.period_days else None
         )
         result = []
         for issue in issues:
@@ -317,13 +362,89 @@ class ManagementDashboardService:
             if filters.gate and self._gate_for_status(status) != filters.gate:
                 continue
             if since:
-                updated = self._date(self._value(issue, "updated_on"))
-                if updated is None or updated < since:
+                created = self._date(self._value(issue, "created_on"))
+                if created is None or not since <= created.astimezone(CUIABA).date() <= (
+                    now.astimezone(CUIABA).date()
+                ):
                     continue
             result.append(issue)
         return result
 
+    def _inactivity(self, issues, settings, now, demo, selection):
+        if demo or not getattr(settings, "monitor_project_ids", None):
+            return (), {}, set()
+        allowed = set(configured_projects(settings))
+        scoped = {
+            issue.id: issue for issue in issues
+            if self._nested_id(issue, "project") in allowed and not self._is_closed(issue)
+        }
+        if not scoped:
+            return (), {}, set()
+        path = Path(settings.notification_store_path)
+        if not path.is_file():
+            return (), {}, set()
+        try:
+            rows, events = MonitorStore.management_snapshot(path, tuple(scoped))
+        except sqlite3.Error:
+            LOGGER.warning("Projeção de inatividade indisponível")
+            return (), {}, set()
+        current = {}
+        inactive = {}
+        for row in rows:
+            issue = scoped[row["issue"]]
+            if (
+                row["project"] != self._nested_id(issue, "project")
+                or row["owner"] != (self._nested_id(issue, "assigned_to") or 0)
+                or row["state"] != self._name(self._value(issue, "status"))
+                or row["disposition"] not in {
+                    "em acompanhamento", "inativa", "destinatário indisponível",
+                    "gestor indisponível",
+                }
+                or row["observed"] < now.timestamp() - 7 * 86400
+            ):
+                continue
+            current[row["issue"]] = row
+            if row["level"] or row["disposition"] != "em acompanhamento":
+                inactive[row["issue"]] = row["age"]
+        if not current:
+            return (), {}, set()
+        if selection == "inactive":
+            current = {identifier: current[identifier] for identifier in inactive}
+        event_counts = defaultdict(set)
+        queue_counts = Counter()
+        for event in events:
+            if event["issue"] in current:
+                event_counts[event["kind"]].add(event["issue"])
+                queue_counts[event["status"]] += event["quantity"]
+        values = (
+            ("monitored", "Demandas observadas", len(current)),
+            ("inactive", "Demandas inativas na última observação", len(inactive)),
+            ("alerted", "Demandas com primeiro aviso", len(event_counts["inactivity"])),
+            ("reminders", "Demandas com lembrete", len(event_counts["inactivity_reminder"])),
+            ("escalations", "Demandas escalonadas", len(event_counts["inactivity_escalation"])),
+            ("smtp_pending", "Mensagens pendentes", sum(queue_counts[s] for s in (
+                "queued", "leased", "sending",
+            ))),
+            (
+                "smtp_failed", "Falhas ou bloqueios SMTP",
+                queue_counts["dead"] + queue_counts["blocked"],
+            ),
+            ("smtp_uncertain", "Envios incertos", queue_counts["uncertain"]),
+        )
+        return (
+            tuple(Metric(key, label, value, str(value)) for key, label, value in values),
+            inactive,
+            {row["project"] for row in current.values()},
+        )
+
     def _kpis(self, issues, gate_states):
+        today = datetime.now(CUIABA).date()
+        due_soon = sum(
+            not self._is_closed(issue)
+            and (due := self._date(self._value(issue, "due_date"))) is not None
+            and today <= due.date() <= today + timedelta(days=7)
+            for issue in issues
+        )
         statuses = Counter(self._name(self._value(issue, "status")) for issue in issues)
         open_count = sum(not self._is_closed(issue) for issue in issues)
         pending_gates = sum(state == "Pendente" for state in gate_states.values())
@@ -361,6 +482,7 @@ class ManagementDashboardService:
             Metric(
                 "overdue", "Atrasadas", self._overdue(issues), str(self._overdue(issues)), "danger"
             ),
+            Metric("due_soon", "Vencem em até 7 dias", due_soon, str(due_soon), "warning"),
             Metric(
                 "unassigned",
                 "Sem responsável",
@@ -504,20 +626,6 @@ class ManagementDashboardService:
                 "danger",
             ),
             Metric(
-                "stale",
-                "Paradas há mais de 30 dias",
-                self._stale(issues),
-                str(self._stale(issues)),
-                "danger",
-            ),
-            Metric(
-                "old_block",
-                "Bloqueios antigos",
-                self._stale(issues, status="Bloqueada"),
-                str(self._stale(issues, status="Bloqueada")),
-                "danger",
-            ),
-            Metric(
                 "pending_homologation",
                 "Homologações pendentes",
                 pending_homologation,
@@ -541,6 +649,12 @@ class ManagementDashboardService:
 
     def _distributions(self, issues):
         counters = {
+            "status": Counter(self._name(self._value(issue, "status")) for issue in issues),
+            "entries": Counter(
+                created.astimezone(CUIABA).strftime("%Y-%m")
+                for issue in issues
+                if (created := self._date(self._value(issue, "created_on"))) is not None
+            ),
             "stage": Counter(
                 WorkflowProgressService.macro_stage_label(self._name(self._value(issue, "status")))
                 for issue in issues
@@ -561,22 +675,27 @@ class ManagementDashboardService:
                 self._aging_bucket(issue) for issue in issues if not self._is_closed(issue)
             ),
         }
-        total = max(1, len(issues))
         return {
             key: tuple(
-                Distribution(label, value, round(value * 100 / total, 1))
-                for label, value in counter.most_common(12)
+                Distribution(label, value, round(value * 100 / counter.total(), 1))
+                for label, value in (
+                    sorted(counter.items())[-12:] if key == "entries" else counter.most_common(12)
+                )
             )
             for key, counter in counters.items()
         }
 
-    def _portfolio(self, projects, issues, gate_states):
+    def _portfolio(self, projects, issues, gate_states, inactive, observed_projects):
         grouped = defaultdict(list)
         for issue in issues:
             grouped[self._nested_id(issue, "project")].append(issue)
         rows = []
         for project in projects:
-            project_issues = grouped.get(int(getattr(project, "id")), [])
+            project_id = getattr(project, "id", None)
+            if project_id is None:
+                continue
+            project_id = int(project_id)
+            project_issues = grouped.get(project_id, [])
             if not project_issues:
                 continue
             open_issues = [issue for issue in project_issues if not self._is_closed(issue)]
@@ -586,7 +705,7 @@ class ManagementDashboardService:
             stage_indexes = [self._stage_index(issue) for issue in project_issues]
             rows.append(
                 ProjectPortfolioRow(
-                    int(getattr(project, "id")),
+                    project_id,
                     str(getattr(project, "name")),
                     str(getattr(project, "identifier")),
                     len(open_issues),
@@ -613,6 +732,8 @@ class ManagementDashboardService:
                         (str(self._value(issue, "updated_on") or "") for issue in project_issues),
                         default="Não informada",
                     ),
+                    sum(self._value(issue, "id") in inactive for issue in project_issues)
+                    if project_id in observed_projects else None,
                 )
             )
         return tuple(
@@ -627,7 +748,11 @@ class ManagementDashboardService:
             if not gate:
                 states[identifier] = "Não aplicável"
                 continue
-            evaluation = GateService().evaluate(gate, issue)
+            try:
+                evaluation = GateService().evaluate(gate, issue)
+            except AttributeError:
+                states[identifier] = "Dados insuficientes"
+                continue
             requirement_states = {requirement.state for requirement in evaluation.requirements}
             states[identifier] = (
                 "Dados insuficientes"
@@ -679,15 +804,8 @@ class ManagementDashboardService:
             error,
         )
 
-    @staticmethod
-    def _optional(loader):
-        try:
-            return loader()
-        except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
-            return []
-
     def _overdue(self, issues):
-        today = datetime.now(UTC).date()
+        today = datetime.now(CUIABA).date()
         return sum(
             not self._is_closed(issue)
             and (due := self._date(self._value(issue, "due_date"))) is not None
@@ -710,16 +828,6 @@ class ManagementDashboardService:
     def _high_priority(self, issues):
         return sum(
             self._name(self._value(issue, "priority")).casefold() in {"alta", "urgente", "imediata"}
-            for issue in issues
-        )
-
-    def _stale(self, issues, status=None):
-        threshold = datetime.now(UTC) - timedelta(days=30)
-        return sum(
-            (status is None or self._name(self._value(issue, "status")) == status)
-            and not self._is_closed(issue)
-            and (updated := self._date(self._value(issue, "updated_on"))) is not None
-            and updated < threshold
             for issue in issues
         )
 

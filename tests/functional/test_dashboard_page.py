@@ -36,7 +36,7 @@ def test_dashboard_renders_charts_links_and_empty_states(monkeypatch) -> None:
 @pytest.mark.usefixtures("demo_portal")
 def test_dashboard_returns_http_200_when_redmine_fails(monkeypatch) -> None:
     class FailingReader:
-        def overview(self):
+        def demand_options(self):
             import httpx
 
             request = httpx.Request("GET", "http://redmine/issues.json")

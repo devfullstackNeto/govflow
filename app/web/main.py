@@ -70,7 +70,6 @@ from app.web.services.custom_field_mapping_service import (
     CustomFieldMapping,
     CustomFieldMappingService,
 )
-from app.web.services.dashboard_service import DashboardService
 from app.web.services.demand_center_service import DemandCenterService, DemandFilters
 from app.web.services.demand_draft_service import DemandDraftService
 from app.web.services.demand_email_service import DemandEmailService, NewDemandTriageEmail
@@ -99,9 +98,12 @@ from app.web.services.institutional_priority_service import (
 )
 from app.web.services.kanban_service import KanbanService
 from app.web.services.management_dashboard_service import (
+    CUIABA,
+    ManagementDashboardService,
+)
+from app.web.services.management_dashboard_service import (
     DashboardFilters as ManagementDashboardFilters,
 )
-from app.web.services.management_dashboard_service import ManagementDashboardService
 from app.web.services.my_work_service import MyWorkService
 from app.web.services.notification_service import NotificationService
 from app.web.services.operation_ledger import OperationLedger
@@ -1260,10 +1262,16 @@ def _demand_form_response(
     )
 
 
+def _management(request, reader, filters):
+    return ManagementDashboardService().build(
+        reader, _current_user(request), filters, settings=ConfigManager().load(),
+    )
+
+
 @app.get("/")
 def dashboard(
     request: Request,
-    period: int | None = 90,
+    period: int | None = None,
     project_id: int | None = None,
     area: str | None = None,
     assigned_to_id: int | None = None,
@@ -1271,27 +1279,34 @@ def dashboard(
     priority_id: int | None = None,
     risk: str | None = None,
     gate: str | None = None,
+    inactivity: str | None = None,
 ):
     reader, _, redmine_url = _read_services(request)
-    data = DashboardService().build(reader, HealthCheck().run(ConfigManager().load()), redmine_url)
-    management = ManagementDashboardService().build(
+    management = _management(
+        request,
         reader,
-        _current_user(request),
         ManagementDashboardFilters(
             period_days=period if period in {7, 30, 90, 180, 365} else None,
-            project_id=project_id,
+            project_id=project_id or None,
             area=area,
-            assigned_to_id=assigned_to_id,
+            assigned_to_id=assigned_to_id or None,
             status=status,
-            priority_id=priority_id,
+            priority_id=priority_id or None,
             risk=risk,
             gate=gate,
+            inactivity=inactivity,
         ),
     )
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context=_context(request, dashboard=data, management=management),
+        context=_context(
+            request,
+            management=management,
+            health=HealthCheck().run(ConfigManager().load()),
+            updated_at=datetime.now(CUIABA).strftime("%d/%m/%Y %H:%M"),
+            redmine_url=redmine_url,
+        ),
     )
 
 
@@ -3002,24 +3017,30 @@ def projects(request: Request, q: str | None = None, page: int = 1):
 @app.get("/portfolio")
 def portfolio(
     request: Request,
-    period: int | None = 90,
+    period: int | None = None,
     project_id: int | None = None,
     assigned_to_id: int | None = None,
     priority_id: int | None = None,
     status: str | None = None,
     gate: str | None = None,
+    area: str | None = None,
+    risk: str | None = None,
+    inactivity: str | None = None,
 ):
     reader, _, _ = _read_services(request)
-    management = ManagementDashboardService().build(
+    management = _management(
+        request,
         reader,
-        _current_user(request),
         ManagementDashboardFilters(
             period_days=period if period in {7, 30, 90, 180, 365} else None,
-            project_id=project_id,
-            assigned_to_id=assigned_to_id,
-            priority_id=priority_id,
+            project_id=project_id or None,
+            assigned_to_id=assigned_to_id or None,
+            priority_id=priority_id or None,
             status=status,
             gate=gate,
+            area=area,
+            risk=risk,
+            inactivity=inactivity,
         ),
     )
     return templates.TemplateResponse(
@@ -3041,9 +3062,9 @@ def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
         ) from None
     if detail is None:
         raise HTTPException(status_code=404, detail="Projeto não encontrado.")
-    project_dashboard = ManagementDashboardService().build(
+    project_dashboard = _management(
+        request,
         reader,
-        _current_user(request),
         ManagementDashboardFilters(
             period_days=None,
             project_id=detail.project.id,
