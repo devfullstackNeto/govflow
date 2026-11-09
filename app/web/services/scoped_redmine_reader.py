@@ -218,6 +218,16 @@ class ScopedRedmineReader:
         rows = merge(*(stream(project, page) for project, page in first), key=_order, reverse=True)
         return list(islice(rows, limit)), sum(page.total_count for _, page in first)
 
+    def management_projects(self, project_id: int | None) -> tuple[int, ...]:
+        return tuple(
+            identifier for identifier in sorted(self._user.project_ids)
+            if project_id is None or identifier == project_id
+        )
+
+    @property
+    def supports_creation_filter(self) -> bool:
+        return isinstance(self._issues, RedmineReadService)
+
     def project_details(self, project_id):
         self._require_project(project_id)
         return self._reader.project_details(project_id)

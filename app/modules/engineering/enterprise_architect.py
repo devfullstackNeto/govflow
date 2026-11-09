@@ -23,6 +23,7 @@ from app.modules.engineering.exceptions import (
 _ARTIFACT_ENDPOINTS = {
     "Requirement": "/requirements",
     "UseCase": "/use-cases",
+    "Use Case": "/use-cases",
     "BusinessRule": "/business-rules",
     "NonFunctionalRequirement": "/non-functional-requirements",
 }
@@ -82,6 +83,8 @@ class EnterpriseArchitectRepository:
         package: EngineeringPackageDTO,
         artifact: EngineeringArtifactDTO,
     ) -> EngineeringArtifactDTO:
+        if package.redmine_issue_id != artifact.redmine_issue_id:
+            raise EngineeringContractError("Artefato e pacote pertencem a demandas diferentes.")
         endpoint = _ARTIFACT_ENDPOINTS.get(artifact.kind)
         if endpoint is None:
             raise EngineeringContractError("Tipo de artefato não suportado pelo contrato EA.")
@@ -95,7 +98,13 @@ class EnterpriseArchitectRepository:
                 "redmine_issue_id": artifact.redmine_issue_id,
             },
         )
-        return self._artifact(payload.get("artifact", payload), artifact.redmine_issue_id)
+        result = self._artifact(payload.get("artifact", payload), artifact.redmine_issue_id)
+        if (
+            result.external_id != artifact.external_id
+            or _ARTIFACT_ENDPOINTS.get(result.kind) != endpoint
+        ):
+            raise EngineeringContractError("O Agent retornou outro artefato.")
+        return result
 
     def _request(self, method: str, path: str, **kwargs: object) -> dict[str, object]:
         if self._circuit_open():
@@ -127,12 +136,12 @@ class EnterpriseArchitectRepository:
             raise EngineeringAuthenticationError(
                 "EA Integration Agent recusou a autenticação do GovFlow."
             )
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code == 429:
             self._record_failure()
             raise EngineeringUnavailableError(
                 "Engenharia temporariamente indisponível."
             )
-        if response.status_code >= 400:
+        if not response.is_success:
             raise EngineeringContractError(
                 f"EA Integration Agent recusou a operação (HTTP {response.status_code})."
             )
@@ -170,15 +179,20 @@ class EnterpriseArchitectRepository:
         artifact_data = payload.get("artifacts", [])
         if not isinstance(artifact_data, list):
             raise EngineeringContractError("Lista de artefatos inválida no contrato EA.")
-        artifacts = tuple(
-            cls._artifact(item, issue_id) for item in artifact_data if isinstance(item, dict)
-        )
-        return TraceabilityDTO(issue_id, package, artifacts, "EA REAL")
+        artifacts = {}
+        for item in artifact_data:
+            artifact = cls._artifact(item, issue_id)
+            existing = artifacts.setdefault(artifact.external_id, artifact)
+            if existing != artifact:
+                raise EngineeringContractError("Identificador EA duplicado com dados divergentes.")
+        return TraceabilityDTO(issue_id, package, tuple(artifacts.values()), "EA REAL")
 
     @staticmethod
     def _package(payload: object, issue_id: int) -> EngineeringPackageDTO:
         if not isinstance(payload, dict):
             raise EngineeringContractError("Pacote inválido no contrato EA.")
+        if payload.get("redmine_issue_id", issue_id) != issue_id:
+            raise EngineeringContractError("Pacote EA vinculado a outra demanda.")
         external_id = payload.get("external_id") or payload.get("id")
         name = payload.get("name")
         if not external_id or not name:
@@ -189,6 +203,8 @@ class EnterpriseArchitectRepository:
     def _artifact(payload: object, issue_id: int) -> EngineeringArtifactDTO:
         if not isinstance(payload, dict):
             raise EngineeringContractError("Artefato inválido no contrato EA.")
+        if payload.get("redmine_issue_id", issue_id) != issue_id:
+            raise EngineeringContractError("Artefato EA vinculado a outra demanda.")
         external_id = payload.get("external_id") or payload.get("id")
         name = payload.get("name")
         kind = payload.get("kind") or payload.get("type")

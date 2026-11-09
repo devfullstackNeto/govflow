@@ -1,5 +1,8 @@
 """Composição declarativa da POC de engenharia."""
 
+from urllib.parse import urlsplit
+
+from app.infrastructure.configuration.identity_policy import institutional
 from app.infrastructure.configuration.settings import Settings
 from app.modules.engineering.application import EnsureEngineeringPackageForDemand
 from app.modules.engineering.domain import (
@@ -31,6 +34,15 @@ class EngineeringService:
             return None
         if not self.settings.enterprise_architect_endpoint:
             return None
+        if institutional(self.settings):
+            endpoint = urlsplit(self.settings.enterprise_architect_endpoint)
+            if (
+                endpoint.scheme != "https" or not endpoint.hostname or endpoint.username
+                or endpoint.password or endpoint.query or endpoint.fragment
+                or not self.settings.enterprise_architect_verify_tls
+                or not self.settings.enterprise_architect_token
+            ):
+                return None
         return EnterpriseArchitectRepository(
             self.settings.enterprise_architect_endpoint,
             self.settings.enterprise_architect_token,

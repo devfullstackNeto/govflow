@@ -170,24 +170,28 @@ class MonitorStore:
 
     @staticmethod
     def management_snapshot(path: Path, issue_ids):
-        """Return the observations for a bounded, caller-authorized issue sample."""
+        """Return observations for caller-authorized issues in one read snapshot."""
         if not issue_ids:
             return (), ()
-        marks = ",".join("?" for _ in issue_ids)
+        observations = []
+        events = []
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
-            observations = db.execute(
-                f"SELECT * FROM monitor_issue WHERE issue IN ({marks})", issue_ids
-            ).fetchall()
-            events = db.execute(
-                "SELECT e.issue, e.project, e.episode, e.kind, o.status, COUNT(*) AS quantity "
-                "FROM monitor_event e JOIN monitor_issue i ON e.issue=i.issue "
-                "AND e.project=i.project AND e.episode=i.episode "
-                "LEFT JOIN monitor_outbox o ON o.key=e.key "
-                f"WHERE e.issue IN ({marks}) "
-                "GROUP BY e.issue, e.project, e.episode, e.kind, o.status", issue_ids,
-            ).fetchall()
+            for offset in range(0, len(issue_ids), 500):
+                batch = issue_ids[offset:offset + 500]
+                marks = ",".join("?" for _ in batch)
+                observations.extend(db.execute(
+                    f"SELECT * FROM monitor_issue WHERE issue IN ({marks})", batch
+                ))
+                events.extend(db.execute(
+                    "SELECT e.issue, e.project, e.episode, e.kind, o.status, COUNT(*) AS quantity "
+                    "FROM monitor_event e JOIN monitor_issue i ON e.issue=i.issue "
+                    "AND e.project=i.project AND e.episode=i.episode "
+                    "LEFT JOIN monitor_outbox o ON o.key=e.key "
+                    f"WHERE e.issue IN ({marks}) "
+                    "GROUP BY e.issue, e.project, e.episode, e.kind, o.status", batch,
+                ))
         return observations, events
 
     def observe(

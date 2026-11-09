@@ -4,11 +4,10 @@
 {% block breadcrumb %}Visão Geral / Dashboard gerencial{% endblock %}
 {% block content %}
 <header class="executive-header">
-  <div><p class="eyebrow">Visão Executiva</p><h1>Saúde do portfólio PDS</h1><p>{{ management.scope_label }} · fonte oficial: Redmine.</p><small>Atualizado em {{ updated_at }} · {{ management.loaded_count }} demanda(s) no recorte.</small></div>
+  <div><p class="eyebrow">Visão Executiva</p><h1>Saúde do portfólio PDS</h1><p>{{ management.scope_label }} · fonte oficial: Redmine.</p>{% if not management.error %}<small>Atualizado em {{ updated_at }} · {{ management.loaded_count }} demanda(s) no recorte.</small>{% endif %}</div>
   <div class="header-actions"><a class="button button-secondary" href="/demands?view=kanban">Kanban PDS</a><a class="button" href="/portfolio">Abrir Portfólio</a></div>
 </header>
 {% if management.error %}<section class="interface-state state-error" role="alert"><strong>Redmine indisponível</strong><p>{{ management.error }}</p><a href="/environment">Ver diagnóstico</a></section>{% endif %}
-{% if management.truncated %}<p class="scope-notice" role="status">O Redmine retornou {{ management.total_available }} demandas. O limite de leitura é de 500 registros recentes antes dos filtros locais. O recorte final contém {{ management.loaded_count }} demandas.</p>{% endif %}
 
 <form class="management-filters" method="get" action="/" aria-label="Filtros globais do dashboard">
   <div><label for="period">Data de entrada</label><select id="period" name="period"><option value="0">Todo o recorte carregado</option>{% for value,label in [(7,'7 dias'),(30,'30 dias'),(90,'90 dias'),(180,'180 dias'),(365,'1 ano')] %}<option value="{{ value }}"{% if management.filters.period_days == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>

@@ -31,6 +31,9 @@ class ConfigManager:
             values["identity_proxy_secret"] = environment.identity_proxy_secret
         if "monitor_scan_key" in environment.model_fields_set:
             values["monitor_scan_key"] = environment.monitor_scan_key
+        for key in ("enterprise_architect_endpoint", "enterprise_architect_token"):
+            if key in environment.model_fields_set:
+                values[key] = getattr(environment, key)
         command_line_values = {
             key: value for key, value in (overrides or {}).items() if value is not None
         }

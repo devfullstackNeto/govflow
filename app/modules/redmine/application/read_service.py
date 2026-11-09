@@ -1,5 +1,8 @@
 """Caso de uso de leitura que produz o resumo do Redmine para o Runtime."""
 
+import httpx
+from starlette.exceptions import HTTPException
+
 from app.modules.redmine.application.models import (
     Issue,
     IssuePage,
@@ -8,7 +11,28 @@ from app.modules.redmine.application.models import (
     ProjectVersion,
     RedmineOverview,
 )
+from app.modules.redmine.domain import RedmineIssueUpdateError
 from app.modules.redmine.providers import RedmineProvider
+
+
+def confirm_updated_issue(reader, issue_id: int) -> Issue:
+    try:
+        issue = reader.issue(issue_id)
+        if issue.id != issue_id:
+            raise ValueError("Redmine returned a different issue")
+    except (
+        httpx.HTTPError, HTTPException, ValueError, KeyError, TypeError, AttributeError,
+    ) as error:
+        raise RedmineIssueUpdateError.unconfirmed() from error
+    return issue
+
+
+def require_issue_version(observed: Issue, expected: Issue | None) -> None:
+    if expected is not None and (
+        observed.id != expected.id or observed.updated_on != expected.updated_on
+        or observed.status.get("id") != expected.status.get("id")
+    ):
+        raise RedmineIssueUpdateError("A demanda foi alterada. Atualize a página.", 409)
 
 
 class RedmineReadService:
@@ -59,6 +83,7 @@ class RedmineReadService:
         assigned_to_id: int | None = None,
         author_id: int | None = None,
         subject: str | None = None,
+        created_on: str | None = None,
         sort: str = "updated_on:desc",
     ) -> IssuePage:
         """Lista somente a página necessária para a Central de Demandas."""
@@ -73,6 +98,7 @@ class RedmineReadService:
             assigned_to_id=assigned_to_id,
             author_id=author_id,
             subject=subject,
+            created_on=created_on,
             sort=sort,
         )
 

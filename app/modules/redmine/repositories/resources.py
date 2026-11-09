@@ -121,6 +121,7 @@ class IssuesRepository:
         assigned_to_id: int | None = None,
         author_id: int | None = None,
         subject: str | None = None,
+        created_on: str | None = None,
         sort: str = "updated_on:desc",
     ) -> IssuePage:
         issues, total_count, response_limit, response_offset = self._client.get_issues_page(
@@ -134,6 +135,7 @@ class IssuesRepository:
             assigned_to_id=assigned_to_id,
             author_id=author_id,
             subject=subject,
+            created_on=created_on,
             sort=sort,
         )
         return IssuePage(

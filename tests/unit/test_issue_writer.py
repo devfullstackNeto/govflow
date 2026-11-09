@@ -198,4 +198,5 @@ def test_issue_writer_sanitizes_update_errors(status_code: int) -> None:
         _writer(handler).update(42, {"priority_id": 3})
 
     assert captured.value.status_code == status_code
+    assert captured.value.uncertain == (status_code >= 500)
     assert "private details" not in captured.value.user_message

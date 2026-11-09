@@ -76,16 +76,14 @@ class IssueWriter:
             raise failure from error
 
     def update(self, issue_id: int, changes: dict[str, object]) -> None:
+        self._verify_actor()
         try:
-            self._verify_actor()
             response = self._client.put(f"/issues/{issue_id}.json", json={"issue": changes})
         except httpx.RequestError as error:
-            failure = RedmineIssueUpdateError(
-                "Não foi possível conectar ao Redmine. Tente novamente em instantes."
-            )
+            failure = RedmineIssueUpdateError.unconfirmed()
             self._log_update_failure(failure)
             raise failure from error
-        if response.is_error:
+        if not response.is_success:
             failure = self._update_http_error(response)
             self._log_update_failure(failure)
             raise failure
@@ -105,16 +103,14 @@ class IssueWriter:
                 "relation_type": relation_type,
             }
         }
+        self._verify_actor()
         try:
-            self._verify_actor()
             response = self._client.post("/issue_relations.json", json=payload)
         except httpx.RequestError as error:
-            failure = RedmineIssueUpdateError(
-                "Não foi possível conectar ao Redmine. Tente novamente em instantes."
-            )
+            failure = RedmineIssueUpdateError.unconfirmed()
             self._log_update_failure(failure)
             raise failure from error
-        if response.is_error:
+        if not response.is_success:
             failure = self._update_http_error(response)
             self._log_update_failure(failure)
             raise failure
@@ -171,6 +167,10 @@ class IssueWriter:
 
     @staticmethod
     def _update_http_error(response: httpx.Response) -> RedmineIssueUpdateError:
+        if response.status_code >= 500:
+            return RedmineIssueUpdateError.unconfirmed(response.status_code)
+        if response.is_redirect:
+            return RedmineIssueUpdateError.unconfirmed()
         messages = {
             400: "O Redmine rejeitou a alteração. Revise os dados e tente novamente.",
             401: "Não foi possível autenticar no Redmine. Contate a administração.",

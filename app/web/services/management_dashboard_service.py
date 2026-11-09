@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -32,8 +33,13 @@ from app.web.services.workflow_progress_service import (
 
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 100
-MAX_ISSUES = 500
+MAX_SCAN_ROWS = 50_000
+MAX_SCAN_SECONDS = 45
 CUIABA = ZoneInfo("America/Cuiaba")
+
+
+class IncompleteManagementScan(ValueError):
+    """The scan did not establish a complete authorized population."""
 
 
 @dataclass(frozen=True)
@@ -228,17 +234,12 @@ class ManagementDashboardService:
                 IssueClassification.PDS,
                 reader.trackers(),
             )
-            issues, total_available = self._load_issues(reader, selected, tracker)
-            visible_ids = {
-                int(identifier)
-                for project in projects
-                if (identifier := getattr(project, "id", None)) is not None
-            }
-            if not self._global_scope(user) and not user.demo:
-                issues = [
-                    issue for issue in issues if self._nested_id(issue, "project") in visible_ids
-                ]
+            if not tracker:
+                return self._empty(
+                    selected, user, "O catálogo Redmine não confirmou o tracker PDS.",
+                )
             now = datetime.now(UTC)
+            issues, total_available = self._load_issues(reader, selected, tracker, now)
             issues = self._apply_filters(issues, selected, now)
             activity, inactive, observed_projects = self._inactivity(
                 issues, settings, now, user.demo, selected.inactivity,
@@ -276,7 +277,7 @@ class ManagementDashboardService:
                 self._scope_label(user),
                 len(issues),
                 total_available,
-                total_available > MAX_ISSUES,
+                False,
                 issues=tuple(issues),
                 inactivity=activity,
                 inactive_issues=tuple(
@@ -287,6 +288,10 @@ class ManagementDashboardService:
                     if (identifier := self._value(issue, "id")) in inactive
                 ),
             )
+        except IncompleteManagementScan:
+            return self._empty(
+                selected, user, "Consulta incompleta. Restrinja o recorte e consulte novamente.",
+            )
         except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as error:
             LOGGER.warning("Falha sanitizada no dashboard gerencial: %s", type(error).__name__)
             return self._empty(
@@ -295,32 +300,64 @@ class ManagementDashboardService:
                 "Não foi possível consultar os indicadores reais no Redmine.",
             )
 
-    def _load_issues(self, reader, filters, tracker_id):
-        if isinstance(reader, ScopedRedmineReader) and filters.project_id is None:
-            return reader.management_sample(
-                MAX_ISSUES, status_id="*", tracker_id=tracker_id,
-                priority_id=filters.priority_id, assigned_to_id=filters.assigned_to_id,
-            )
+    def _load_issues(self, reader, filters, tracker_id, now):
         issues: list[object] = []
-        offset = 0
-        total = 0
-        while offset < MAX_ISSUES:
-            page = reader.issues_page(
-                limit=PAGE_SIZE,
-                offset=offset,
-                project_id=filters.project_id,
-                status_id="*",
-                tracker_id=tracker_id,
-                priority_id=filters.priority_id,
-                assigned_to_id=filters.assigned_to_id,
-                sort="updated_on:desc",
-            )
-            total = page.total_count
-            issues.extend(page.issues)
-            offset += len(page.issues)
-            if not page.issues or offset >= total:
-                break
-        return issues, total
+        seen: set[int] = set()
+        deadline = monotonic() + MAX_SCAN_SECONDS
+        projects = (
+            reader.management_projects(filters.project_id)
+            if isinstance(reader, ScopedRedmineReader) else (filters.project_id,)
+        )
+        query = {}
+        live_reader = (
+            isinstance(reader, RedmineReadService)
+            or getattr(reader, "supports_creation_filter", False)
+        )
+        if filters.period_days and live_reader:
+            first_day = now.astimezone(CUIABA).date() - timedelta(days=filters.period_days - 1)
+            first_instant = datetime.combine(
+                first_day, datetime.min.time(), tzinfo=CUIABA,
+            ).astimezone(UTC)
+            query["created_on"] = ">=" + first_instant.strftime("%Y-%m-%dT%H:%M:%SZ")
+        tracker_ids = {int(identifier) for identifier in tracker_id.split("|")}
+        for project in projects:
+            offset = 0
+            total = None
+            while total is None or offset < total:
+                if monotonic() >= deadline:
+                    raise IncompleteManagementScan()
+                page = reader.issues_page(
+                    limit=PAGE_SIZE, offset=offset, project_id=project, status_id="*",
+                    tracker_id=tracker_id, priority_id=filters.priority_id,
+                    assigned_to_id=filters.assigned_to_id, sort="id:asc",
+                    **query,
+                )
+                if total is None:
+                    total = page.total_count
+                    if total < 0 or len(issues) + total > MAX_SCAN_ROWS:
+                        raise IncompleteManagementScan()
+                count = len(page.issues)
+                if (
+                    monotonic() >= deadline or page.total_count != total
+                    or getattr(page, "offset", offset) != offset
+                    or (not count and offset < total) or offset + count > total
+                    or count > PAGE_SIZE
+                ):
+                    raise IncompleteManagementScan()
+                for issue in page.issues:
+                    identifier = self._value(issue, "id")
+                    if type(identifier) is not int or identifier <= 0 or identifier in seen:
+                        raise IncompleteManagementScan()
+                    if live_reader and self._nested_id(issue, "tracker") not in tracker_ids:
+                        raise IncompleteManagementScan()
+                    seen.add(identifier)
+                    issues.append(issue)
+                offset += count
+        issues.sort(key=lambda issue: (
+            self._date(self._value(issue, "updated_on")) or datetime.min.replace(tzinfo=UTC),
+            self._value(issue, "id"),
+        ), reverse=True)
+        return issues, len(issues)
 
     def _apply_filters(self, issues, filters, now):
         since = (
@@ -742,6 +779,7 @@ class ManagementDashboardService:
 
     def _gate_states(self, issues):
         states = {}
+        service = GateService()
         for issue in issues:
             identifier = int(self._value(issue, "id") or 0)
             gate = self._gate_for_status(self._name(self._value(issue, "status")))
@@ -749,7 +787,7 @@ class ManagementDashboardService:
                 states[identifier] = "Não aplicável"
                 continue
             try:
-                evaluation = GateService().evaluate(gate, issue)
+                evaluation = service.evaluate(gate, issue)
             except AttributeError:
                 states[identifier] = "Dados insuficientes"
                 continue

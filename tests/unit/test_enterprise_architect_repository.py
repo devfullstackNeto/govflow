@@ -8,6 +8,7 @@ from app.modules.engineering.domain import EngineeringArtifactDTO
 from app.modules.engineering.enterprise_architect import EnterpriseArchitectRepository
 from app.modules.engineering.exceptions import (
     EngineeringAuthenticationError,
+    EngineeringContractError,
     EngineeringUnavailableError,
 )
 from app.modules.engineering.service import EngineeringService
@@ -85,6 +86,18 @@ def test_real_repository_sanitizes_authentication_error() -> None:
         repository.traceability(1)
 
     assert "sensitive-token" not in str(error.value)
+
+
+def test_agent_rejects_artifact_from_another_demand() -> None:
+    repository = _repository(lambda request: httpx.Response(200, json={
+        "package": None,
+        "artifacts": [{
+            "external_id": "REQ-7", "name": "Requisito", "kind": "Requirement",
+            "redmine_issue_id": 7,
+        }],
+    }))
+    with pytest.raises(EngineeringContractError, match="outra demanda"):
+        repository.traceability(42)
 
 
 def test_circuit_opens_after_configured_failures_and_recovers() -> None:

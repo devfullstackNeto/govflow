@@ -18,7 +18,11 @@ from app.modules.redmine.application.issue_classification_service import (
 )
 from app.modules.redmine.application.models import Issue, IssueStatus
 from app.modules.redmine.application.pds_status import load_status_aliases
-from app.modules.redmine.application.read_service import RedmineReadService
+from app.modules.redmine.application.read_service import (
+    RedmineReadService,
+    confirm_updated_issue,
+    require_issue_version,
+)
 from app.modules.redmine.application.suspension_service import SuspensionService
 from app.modules.redmine.infrastructure.operational_diagnostics import operational_diagnostics
 from app.modules.redmine.providers.issue_writer import IssueWriter
@@ -26,6 +30,10 @@ from app.modules.redmine.providers.issue_writer import IssueWriter
 
 class WorkflowTransitionError(ValueError):
     """Erro explicável de configuração, estado ou política de transição."""
+
+
+class WorkflowOutcomeConflict(WorkflowTransitionError):
+    """A escrita não apresentou o estado esperado na releitura oficial."""
 
 
 @dataclass(frozen=True)
@@ -112,12 +120,15 @@ class RedmineWorkflowService:
         states: dict[str, tuple[str, ...]] | None = None,
         transitions: dict[str, tuple[str, ...]] | None = None,
         gate_service: GateService | None = None,
+        *,
+        expected_issue: Issue | None = None,
     ) -> None:
         self._writer = writer
         self._reader = reader
         self._states = states or self._load_states()
         self._transitions = transitions or self._load_transitions()
         self._gates = gate_service or GateService()
+        self._expected_issue = expected_issue
 
     def transition(
         self,
@@ -140,6 +151,7 @@ class RedmineWorkflowService:
                 "A ação solicitada não define uma transição institucional."
             )
         issue_before = self._reader.issue(issue_id)
+        require_issue_version(issue_before, self._expected_issue)
         if not user.demo and not AuthorizationService().can(user, action, issue_before):
             raise PermissionError(f"{user.role} não possui permissão para {action}.")
         if IssueClassificationService().classify(issue_before) is not IssueClassification.PDS:
@@ -238,10 +250,10 @@ class RedmineWorkflowService:
             ):
                 self._writer.create_relation(issue_id, original_issue_id)
         self._writer.update(issue_id, changes)
-        issue = self._reader.issue(issue_id)
+        issue = confirm_updated_issue(self._reader, issue_id)
         if int(issue.status.get("id") or 0) != target.id:
             observed = str(issue.status.get("name") or "não informado")
-            raise WorkflowTransitionError(
+            raise WorkflowOutcomeConflict(
                 f"O Redmine não confirmou a transição para '{target_state}'. "
                 f"Estado observado: '{observed}'."
             )

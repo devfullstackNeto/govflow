@@ -43,3 +43,19 @@ class OperationLedger:
             database.execute(
                 "DELETE FROM operations WHERE key = ? AND issue_id IS NULL", (key,)
             )
+
+    def claim_issue(self, issue_id: int) -> bool:
+        """Reserve a mutation across processes sharing this local database."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path, timeout=2)) as database, database:
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS issue_commands "
+                "(issue_id INTEGER PRIMARY KEY, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+            )
+            return bool(database.execute(
+                "INSERT OR IGNORE INTO issue_commands(issue_id) VALUES (?)", (issue_id,),
+            ).rowcount)
+
+    def release_issue(self, issue_id: int) -> None:
+        with closing(sqlite3.connect(self.path, timeout=2)) as database, database:
+            database.execute("DELETE FROM issue_commands WHERE issue_id=?", (issue_id,))

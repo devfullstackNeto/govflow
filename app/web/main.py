@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import sqlite3
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -55,7 +56,10 @@ from app.modules.redmine.application.project_demand_options_service import (
 )
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.application.suspension_service import SuspensionService
-from app.modules.redmine.application.workflow_service import RedmineWorkflowService
+from app.modules.redmine.application.workflow_service import (
+    RedmineWorkflowService,
+    WorkflowOutcomeConflict,
+)
 from app.modules.redmine.client import RedmineClient
 from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 from app.modules.redmine.providers import RedmineProvider
@@ -783,13 +787,27 @@ async def update_demand(
         }.items()
         if value is not None
     }
-    # Serialize the official decision within this worker. No await while holding the lock.
+    # The local lock also covers demo requests. Institutional workers share a durable claim.
     command_lock = _COMMAND_LOCKS[issue_id % len(_COMMAND_LOCKS)]
+    ledger = None
+    claimed = False
+    uncertain = False
     command_lock.acquire()
     try:
         user = _current_user(request)
-        command = RedmineCommandService(_issue_writer_for(settings, user), reader)
         current_issue = reader.issue(issue_id)
+        if not user.demo:
+            ledger = OperationLedger(Path(getattr(
+                settings, "operation_store_path", ".govflow/operations.sqlite3",
+            )))
+            claimed = ledger.claim_issue(issue_id)
+            if not claimed:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A demanda tem uma operação em curso ou pendente de conferência.",
+                )
+            current_issue = reader.issue(issue_id)
+        command = RedmineCommandService(_issue_writer_for(settings, user), reader, current_issue)
         if (
             expected_updated_on is not None
             and expected_updated_on != (current_issue.updated_on or "")
@@ -886,7 +904,7 @@ async def update_demand(
             "resume_demand",
         }:
             operations = GovernedOperationsService(
-                RedmineWorkflowService(command.writer, command.reader)
+                RedmineWorkflowService(command.writer, command.reader, expected_issue=current_issue)
             )
             if action == "cancel":
                 issue = operations.cancel(issue_id, user, reason or "")
@@ -972,16 +990,27 @@ async def update_demand(
     except PermissionError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     except RedmineIssueUpdateError as error:
+        uncertain = error.uncertain
         status_code = error.status_code or 503
         raise HTTPException(status_code=status_code, detail=error.user_message) from error
-    except (httpx.HTTPError, KeyError, TypeError) as error:
+    except WorkflowOutcomeConflict as error:
+        uncertain = True
+        raise HTTPException(
+            status_code=409, detail="Estado divergente no Redmine. Confira o histórico oficial.",
+        ) from error
+    except (httpx.HTTPError, sqlite3.Error, KeyError, TypeError) as error:
         raise HTTPException(
             status_code=503,
-            detail="Não foi possível confirmar a ação no Redmine. Tente novamente.",
+            detail="Não foi possível confirmar a ação. Consulte a demanda antes de reenviar.",
         ) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     finally:
+        if claimed and not uncertain:
+            try:
+                ledger.release_issue(issue_id)
+            except sqlite3.Error:
+                logging.getLogger(__name__).error("Falha ao liberar reserva de comando Redmine")
         command_lock.release()
     document_warning = None
     if institutional_record is not None and institutional_record.document:

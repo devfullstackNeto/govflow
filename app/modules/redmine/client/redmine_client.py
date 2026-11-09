@@ -8,7 +8,12 @@ import httpx
 from pydantic import BaseModel
 
 from app.modules.redmine.client.actor import verify_actor
-from app.modules.redmine.client.pagination import RedminePage, RedminePaginator, Scalar
+from app.modules.redmine.client.pagination import (
+    RedminePage,
+    RedminePaginator,
+    Scalar,
+    read_response,
+)
 
 Model = TypeVar("Model", bound=BaseModel)
 
@@ -153,6 +158,7 @@ class RedmineClient:
         assigned_to_id: int | None = None,
         author_id: int | None = None,
         subject: str | None = None,
+        created_on: str | None = None,
         sort: str = "updated_on:desc",
     ) -> tuple[list[Model], int, int, int]:
         """Obtém uma única página para evitar carregar todas as issues."""
@@ -166,6 +172,7 @@ class RedmineClient:
             "assigned_to_id": assigned_to_id,
             "author_id": author_id,
             "subject": subject,
+            "created_on": created_on,
             "sort": sort,
         }
         page = self._paginator.page(
@@ -176,6 +183,7 @@ class RedmineClient:
             offset=offset,
             params=filters,
             headers=self._issue_headers(),
+            require_total=True,
         )
         return (
             page.items,
@@ -187,8 +195,8 @@ class RedmineClient:
     def get_issue(self, issue_id: int, model: type[Model]) -> Model:
         """Consulta uma issue com journals, exclusivamente por GET."""
 
-        response = self._client.get(
-            f"/issues/{issue_id}.json",
+        response = read_response(
+            self._client, f"/issues/{issue_id}.json",
             params={"include": "journals,relations,attachments"},
             headers=self._issue_headers(),
         )
