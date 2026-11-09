@@ -41,6 +41,21 @@ def test_contextual_actions_respect_status_and_backend_authorization() -> None:
     assert requester_actions == ()
 
 
+def test_analysis_can_request_and_requester_can_answer_complement() -> None:
+    service = RoleExperienceService()
+    analyst = CurrentUser("Analista", DemoRole.ANALISTA)
+    requester = CurrentUser("Demandante", DemoRole.DEMANDANTE)
+
+    assert [item.action for item in service.contextual_actions(analyst, "Em Análise")] == [
+        "prioritize",
+        "request_complement",
+        "suspend_demand",
+    ]
+    complement = service.contextual_actions(requester, "Em Complementação")
+    assert [item.action for item in complement] == ["complement_demand"]
+    assert complement[0].requires_reason is True
+
+
 def test_homologation_actions_never_exceed_existing_rbac_grants() -> None:
     service = RoleExperienceService()
     user = CurrentUser("Homologador", DemoRole.HOMOLOGADOR)
@@ -51,6 +66,7 @@ def test_homologation_actions_never_exceed_existing_rbac_grants() -> None:
         "homologate",
         "homologate_with_reservation",
         "reject_homologation",
+        "reject_to_correction",
         "block_homologation",
     ]
     assert actions[1].requires_reason is True
@@ -65,3 +81,15 @@ def test_post_deployment_actions_are_restricted_to_expected_roles() -> None:
         "send_to_receipt"
     ]
     assert service.contextual_actions(executor, "Implantada") == ()
+
+
+def test_correction_and_blocked_resume_reuse_existing_workflow_targets() -> None:
+    service = RoleExperienceService()
+    executor = CurrentUser("Executor", DemoRole.EXECUTOR)
+
+    assert [item.action for item in service.contextual_actions(executor, "Em Correção")] == [
+        "send_to_validation",
+    ]
+    assert [item.action for item in service.contextual_actions(executor, "Bloqueada")] == [
+        "resume_execution"
+    ]

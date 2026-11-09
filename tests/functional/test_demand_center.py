@@ -11,7 +11,7 @@ def _issue(issue_id: int = 9) -> SimpleNamespace:
     return SimpleNamespace(
         id=issue_id,
         subject="Demanda real",
-        project={"name": "PDS"},
+        project={"id": 1, "name": "PDS"},
         tracker={"id": 2, "name": "Demanda"},
         status={"id": 1, "name": "Nova"},
         priority={"name": "Normal"},
@@ -29,6 +29,7 @@ def _issue(issue_id: int = 9) -> SimpleNamespace:
 class Reader:
     def __init__(self) -> None:
         self.kwargs: dict[str, object] = {}
+        self.issue_calls: list[int] = []
 
     def demand_options(self):
         return (
@@ -48,10 +49,48 @@ class Reader:
         return SimpleNamespace(issues=[_issue()], total_count=76)
 
     def issue(self, issue_id):
+        self.issue_calls.append(issue_id)
         if issue_id == 404:
             request = httpx.Request("GET", "https://redmine.example/issues/404.json")
             raise httpx.HTTPStatusError("not found", request=request, response=httpx.Response(404))
         return _issue(issue_id)
+
+
+@pytest.mark.parametrize("text", ["17006", "#17006"])
+def test_demand_center_resolves_exact_issue_id_without_subject_search(
+    monkeypatch,
+    text: str,
+) -> None:
+    reader = Reader()
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+
+    response = TestClient(main.app).get("/demands", params={"text": text})
+
+    assert response.status_code == 200
+    assert reader.issue_calls == [17006]
+    assert reader.kwargs == {}
+    assert "#17006" in response.text
+
+
+def test_demand_center_keeps_text_search_for_subject(monkeypatch) -> None:
+    reader = Reader()
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+
+    response = TestClient(main.app).get("/demands?text=integração")
+
+    assert response.status_code == 200
+    assert reader.issue_calls == []
+    assert reader.kwargs["subject"] == "~integração"
+
+
+def test_direct_issue_accepts_tracker_inside_redmine_multi_id_filter() -> None:
+    service = main.DemandCenterService()
+
+    assert service._matches_direct_filters(
+        _issue(17006),
+        main.DemandFilters(project_id=1),
+        "1|2|3|4|5",
+    )
 
 
 def test_demand_center_lists_first_page_without_filters(monkeypatch) -> None:
@@ -159,11 +198,49 @@ def test_demand_detail_displays_journals_and_redmine_link(monkeypatch) -> None:
     assert "Histórico" in response.text
     assert "Fluxo institucional" in response.text
     assert "Comentário" in response.text
+    assert "Realizar triagem" in response.text
+    assert "Próximo papel esperado" in response.text
+    assert "Saúde da demanda" in response.text
+    assert "Tempo no estado" in response.text
+    assert "Documentos pendentes" in response.text
+    assert "<dd>Analista CSTI</dd>" in response.text
     assert "http://redmine/issues/9" in response.text
     assert response.text.count("data-stage-open=") == 12
     assert 'id="homologation"' in response.text
     assert 'id="fiscal"' in response.text
     assert "/static/js/demand_actions.js" in response.text
+
+
+def test_demand_detail_separates_process_documents_and_external_evidence(
+    monkeypatch,
+) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.attachments = [
+        SimpleNamespace(
+            id=71,
+            filename="relatorio.pdf",
+            filesize=2048,
+            content_type="application/pdf",
+            description="GovFlow Evidence | origin=Etapa Em Execução",
+            content_url="http://redmine/attachments/71",
+            created_on="2026-08-27T10:00:00Z",
+            author={"name": "Executor"},
+        )
+    ]
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+
+    response = TestClient(main.app).get("/demands/9")
+
+    assert response.status_code == 200
+    assert "Documentos do processo" in response.text
+    assert "Evidências e anexos" in response.text
+    assert "relatorio.pdf" in response.text
+    assert "Etapa Em Execução" in response.text
+    assert "2048 bytes" in response.text
+    assert 'href="http://redmine/attachments/71"' in response.text
+    assert 'name="evidence" type="file" multiple' in response.text
 
 
 def test_demand_detail_exposes_only_actions_allowed_for_current_role(monkeypatch) -> None:
@@ -187,6 +264,166 @@ def test_demand_detail_exposes_only_actions_allowed_for_current_role(monkeypatch
     assert response.status_code == 200
     assert 'data-action-open="triage"' in response.text
     assert 'data-action-open="start_execution"' not in response.text
+    assert "Seu papel nesta demanda" in response.text
+    assert "Analista CSTI" in response.text
+    assert "Avançar para triagem" in response.text
+    assert "G1 · Atendido" in response.text
+
+
+def test_suspended_detail_shows_origin_reason_and_authorized_resume(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 19, "name": "Suspensa"}
+    issue.journals = [
+        {
+            "created_on": "2026-10-14T10:00:00Z",
+            "user": {"name": "Ana"},
+            "notes": "Motivo da suspensão: Aguardar parecer\nResponsável atual: Ana",
+            "details": [
+                {
+                    "property": "attr",
+                    "name": "status_id",
+                    "old_value": "9",
+                    "new_value": "19",
+                }
+            ],
+        }
+    ]
+    reader.issue = lambda _issue_id: issue
+    reader.demand_options = lambda: (
+        [], [], [
+            SimpleNamespace(id=9, name="Em Análise"),
+            SimpleNamespace(id=19, name="Suspensa"),
+        ]
+    )
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert "Suspensão na macroetapa Em Análise / Refinamento" in response.text
+    assert "Aguardar parecer" in response.text
+    assert 'data-action-open="resume_demand"' in response.text
+    assert "Motivo da retomada" in response.text
+
+    client.cookies.set("govflow_demo_role", "Demandante")
+    denied = client.get("/demands/9")
+    assert denied.status_code == 200
+    assert 'data-action-open="resume_demand"' not in denied.text
+
+
+def test_prioritization_dialog_keeps_context_help_and_accessible_footer(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 10, "name": "Priorizada"}
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert 'class="action-dialog action-dialog-long"' in response.text
+    assert "? Ajuda do Planejamento" in response.text
+    assert 'class="dialog-body"' in response.text
+    assert 'data-help-mode="nonblocking"' in response.text
+
+
+def test_all_institutional_action_dialogs_use_internal_viewport_scroll() -> None:
+    styles = TestClient(main.app).get("/static/css/demands.css")
+
+    assert styles.status_code == 200
+    assert ".action-dialog { max-height: calc(100dvh - 24px); }" in styles.text
+    assert ".action-dialog .dialog-shell {" in styles.text
+    assert "flex-direction: column" in styles.text
+    assert "flex: 1 1 auto" in styles.text
+    assert "overscroll-behavior: contain" in styles.text
+    assert "scrollbar-width: thin" in styles.text
+
+
+@pytest.mark.parametrize(
+    ("status_id", "status_name", "role", "action", "expected"),
+    [
+        (
+            10,
+            "Priorizada",
+            "Analista CSTI",
+            "plan",
+            "conduz a demanda de Priorizada para Planejada",
+        ),
+        (11, "Planejada", "Administrador", "start_execution", "valida o G3 existente"),
+    ],
+)
+def test_priority_and_planning_dialogs_use_inherited_structured_context(
+    monkeypatch,
+    status_id: int,
+    status_name: str,
+    role: str,
+    action: str,
+    expected: str,
+) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": status_id, "name": status_name}
+    issue.custom_fields.append(
+        {
+            "id": 12,
+            "name": "Critérios de Aceite",
+            "value": (
+                "## Critérios de aceite estruturados — GovFlow v1\n"
+                "1. [Obrigatório] Permitir consulta"
+            ),
+        }
+    )
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", role)
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert f'data-action-open="{action}"' in response.text
+    assert "Resumo herdado" in response.text
+    assert "Indicadores" in response.text
+    assert "Permitir consulta" in response.text
+    assert expected in response.text
 
 
 def test_demand_detail_shows_journal_limitation_when_not_returned(monkeypatch) -> None:
@@ -196,6 +433,188 @@ def test_demand_detail_shows_journal_limitation_when_not_returned(monkeypatch) -
 
     assert response.status_code == 200
     assert "O Redmine não retornou eventos de histórico" in response.text
+
+
+def test_prioritize_dialog_prefills_demand_and_exposes_advisory_wsjf(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 9, "name": "Em Análise"}
+    issue.description = (
+        "Problema atual: Consolidação manual dos indicadores\n"
+        "Público beneficiado: Gestores e servidores\n"
+        "Situação existente: Dados dispersos\n"
+        "Impacto percebido: Alto\n"
+        "Risco: Médio\n"
+        "Benefício: Redução de esforço manual\n"
+        "Data prevista: 2026-10-15"
+    )
+    issue.custom_fields.extend(
+        [
+            {"id": 2, "name": "Objetivo", "value": "Centralizar indicadores"},
+            {"id": 3, "name": "Benefício Esperado", "value": "Decisão mais rápida"},
+            {"id": 4, "name": "Urgência Declarada", "value": "Alta"},
+        ]
+    )
+    issue.attachments = []
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert 'data-action-open="prioritize"' in response.text
+    assert "Síntese da demanda" in response.text
+    assert "Consolidação manual dos indicadores" in response.text
+    assert "Centralizar indicadores" in response.text
+    assert 'data-wsjf-component="business_value"' in response.text
+    assert 'data-wsjf-score' in response.text
+    assert "Apoio à decisão — sujeito à validação institucional." in response.text
+    assert "Recomendação da análise" in response.text
+    assert 'name="record__final_priority"' in response.text
+    assert '<option value="2" selected>Normal</option>' in response.text
+    assert "não substitui, a decisão institucional" in response.text
+
+
+def test_prioritize_dialog_reads_wizard_values_from_compacted_description(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 9, "name": "Em Análise"}
+    issue.description = (
+        "## Necessidade Problema atual: Falha recorrente Pessoas afetadas: Servidores "
+        "Situação existente: Processo manual Benefício: Transparência "
+        "Impacto percebido: Alto Risco: Médio Evidências: protocolo 123 "
+        "## Classificação Prioridade: 3"
+    )
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert "<dt>Impacto percebido</dt><dd>Alto</dd>" in response.text
+    assert "<dt>Benefício principal</dt><dd>Transparência</dd>" in response.text
+    assert "Falha recorrente" in response.text
+
+
+def test_complement_response_form_accepts_evidence_from_requester(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 22, "name": "Em Complementação"}
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Demandante")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert "Evidências da complementação" in response.text
+    assert 'id="complement-response-evidence-9"' in response.text
+    assert "<dt>Etapa atual</dt><dd>Triagem</dd>" in response.text
+    assert 'data-operational-state="Em Complementação"' in response.text
+    assert "Etapa 3 de 12" in response.text
+    assert "Etapa 13 de 12" not in response.text
+
+
+def test_analyze_dialog_becomes_complement_evaluation_after_response(monkeypatch) -> None:
+    reader = Reader()
+    issue = _issue()
+    issue.status = {"id": 8, "name": "Em Triagem"}
+    issue.attachments = [
+        SimpleNamespace(
+            id=72,
+            filename="resposta.pdf",
+            filesize=2048,
+            content_type="application/pdf",
+            description="GovFlow Evidence | origin=Etapa Em Complementação",
+            content_url="http://redmine/attachments/72",
+            created_on="2026-09-08T13:47:00Z",
+            author={"name": "Demandante"},
+        )
+    ]
+    issue.journals = [
+        {
+            "created_on": "2026-09-08T13:44:46Z",
+            "user": {"name": "Analista"},
+            "notes": (
+                "Operação governada — Pendências: "
+                "Motivo da complementação: Escopo pouco claro\n"
+                "O que precisa ser complementado: Delimitar o escopo\n"
+                "Orientação ao Demandante: Informar processos abrangidos\n"
+                "Prazo sugerido para resposta: 2026-09-10"
+            ),
+            "details": [],
+        },
+        {
+            "created_on": "2026-09-08T13:46:26Z",
+            "user": {"name": "Demandante"},
+            "notes": "Operação governada — Complementação respondida: Escopo delimitado.",
+            "details": [],
+        },
+    ]
+    reader.issue = lambda _issue_id: issue
+    monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
+    monkeypatch.setattr(
+        main,
+        "ConfigManager",
+        lambda: SimpleNamespace(
+            load=lambda: SimpleNamespace(
+                demo_mode=True,
+                presentation_mode=False,
+                engineering_provider="demo",
+            )
+        ),
+    )
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+
+    response = client.get("/demands/9")
+
+    assert response.status_code == 200
+    assert "Avaliar complementação" in response.text
+    assert "Verificar resposta do Demandante" in response.text
+    assert "Escopo pouco claro" in response.text
+    assert "Escopo delimitado." in response.text
+    assert "resposta.pdf" in response.text
+    assert response.text.count("data-evaluation-check=") == 6
+    assert "Complementação parcialmente atendida" in response.text
 
 
 def test_demand_detail_handles_not_found_and_redmine_unavailable(monkeypatch) -> None:

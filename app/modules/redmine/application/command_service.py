@@ -29,7 +29,8 @@ class RedmineCommandService:
     def update(
         self, issue_id: int, user: CurrentUser, action: str, changes: dict[str, object]
     ) -> Issue:
-        if not AuthorizationService().can(user, action):
+        issue_before = self.reader.issue(issue_id)
+        if not AuthorizationService().can(user, action, issue_before):
             raise PermissionError(f"{user.role} não possui permissão para {action}.")
         allowed_fields = self._FIELDS_BY_ACTION.get(action)
         if allowed_fields is None:

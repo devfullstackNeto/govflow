@@ -43,22 +43,32 @@ spec:
         - {key: technical_context, label: Impacto técnico e integrações, type: textarea, required: false}
         - {key: security, label: Segurança e dados pessoais, type: textarea, required: false}
         - {key: risk, label: Risco e criticidade, type: text, required: true}
-        - {key: recommendation, label: Recomendação técnica, type: textarea, required: true}
+        - {key: wsjf_business_value, label: Valor para o negócio, type: choice, options: [1, 2, 3, 4, 5], required: true}
+        - {key: wsjf_urgency, label: Urgência / criticidade temporal, type: choice, options: [1, 2, 3, 4, 5], required: true}
+        - {key: wsjf_risk_reduction, label: Redução de risco / oportunidade, type: choice, options: [1, 2, 3, 4, 5], required: true}
+        - {key: wsjf_size, label: Tamanho / esforço estimado, type: choice, options: [1, 2, 3, 4, 5], required: true}
+        - {key: wsjf_score, label: Indicador WSJF adaptado, type: text, required: true}
+        - {key: wsjf_band, label: Faixa indicativa, type: text, required: true}
+        - {key: recommendation, label: Recomendação da análise, type: choice, options: [Recomendar priorização, Recomendar priorização condicionada, Recomendar retorno para complementação, Recomendar não priorizar neste momento], required: true}
+        - {key: recommendation_justification, label: Justificativa da recomendação, type: textarea, required: true}
         - {key: responsible, label: Responsável pela análise, type: text, required: true}
+        - {key: final_priority, label: Prioridade final, type: redmine_priority, required: true}
+        - {key: priority_justification, label: Justificativa da decisão de prioridade, type: textarea, required: true}
+        - {key: decision_responsible, label: Responsável pela decisão de prioridade, type: text, required: true}
     plan:
-      title: Priorização Institucional
-      document: prioritization-opinion
+      title: Autorização do Planejamento
+      document: service-plan
       fields:
-        - {key: final_priority, label: Prioridade final, type: text, required: true}
-        - {key: urgency, label: Urgência, type: text, required: true, custom_field: Urgência Declarada}
-        - {key: impact, label: Impacto, type: textarea, required: true}
-        - {key: risk, label: Risco, type: textarea, required: true}
-        - {key: benefit, label: Benefício, type: textarea, required: true}
-        - {key: alignment, label: Alinhamento institucional, type: textarea, required: true}
-        - {key: dependencies, label: Dependências, type: textarea, required: false}
-        - {key: justification, label: Justificativa da priorização, type: textarea, required: true}
-        - {key: decision, label: Decisão, type: choice, options: [Priorizar, Manter em backlog, Não priorizar], required: true}
-        - {key: responsible, label: Responsável pela decisão, type: text, required: true}
+        - {key: responsible, label: Responsável pelo planejamento, type: text, required: true}
+        - {key: team, label: Equipe prevista, type: text, required: false}
+        - {key: start_date, label: Previsão de início, type: date, required: true}
+        - {key: due_date, label: Previsão de término, type: date, required: true}
+        - {key: release, label: Versão ou release, type: text, required: false}
+        - {key: contract, label: Contrato ou ordem de serviço, type: text, required: false}
+        - {key: strategy, label: Estratégia de execução, type: textarea, required: true}
+        - {key: acceptance_criteria, label: Critérios de aceite herdados, type: structured_acceptance, required: true, custom_field: Critérios de Aceite}
+        - {key: dependencies, label: Dependências e riscos, type: textarea, required: false}
+        - {key: agile_reference, label: Backlog, sprint ou versão Agile, type: text, required: false}
     start_execution:
       title: Planejamento da Execução
       document: service-plan
@@ -80,7 +90,10 @@ spec:
         - {key: execution_summary, label: Resumo do que foi executado, type: textarea, required: true}
         - {key: delivered_items, label: Itens entregues, type: textarea, required: true}
         - {key: evidence, label: Evidências técnicas, type: textarea, required: true}
-        - {key: release, label: Versão, build ou release, type: text, required: true}
+        - {key: release, label: "Versão, build ou release", type: text, required: true}
+        - {key: review, label: Revisão técnica ou por pares, type: textarea, required: true}
+        - {key: basic_tests, label: Testes básicos executados, type: textarea, required: true}
+        - {key: acceptance_evidence, label: Critérios aplicáveis verificados, type: textarea, required: true}
         - {key: artifacts, label: Scripts e artefatos, type: textarea, required: false}
         - {key: pending, label: Pendências e riscos conhecidos, type: textarea, required: false}
         - {key: responsible, label: Executor responsável, type: text, required: true}
@@ -98,9 +111,12 @@ spec:
         - {key: VT08, label: VT08 - Documentação conferida, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT08 Segurança aplicável}
         - {key: VT09, label: VT09 - Pendências registradas, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT09 RNFs avaliados}
         - {key: VT10, label: VT10 - Entrega apta para homologação, type: checklist, options: [Conforme, Não conforme, Não aplicável], required: true, custom_field: VT10 Pendências registradas}
+        - {key: release, label: Versão validada, type: text, required: true}
+        - {key: environment, label: Ambiente validado, type: text, required: true}
+        - {key: acceptance_result, label: Resultado dos critérios de aceite, type: textarea, required: true}
         - {key: evidence, label: Evidências e referências, type: textarea, required: true, custom_field: Evidência de Homologação}
         - {key: reservations, label: Ressalvas, type: textarea, required: false, custom_field: VT Observações}
-        - {key: decision, label: Decisão, type: choice, options: [Aprovar validação, Aprovar com ressalva, Devolver para correção], required: true}
+        - {key: decision, label: Decisão, type: choice, options: [Aprovar validação, Aprovar com ressalva], required: true}
         - {key: responsible, label: Validador responsável, type: text, required: true, custom_field: VT Responsável}
         - {key: validation_date, label: Data da validação, type: date, required: true, custom_field: VT Data}
     homologate:
@@ -116,7 +132,7 @@ spec:
         - {key: delivered_scope, label: Escopo entregue, type: textarea, required: true}
         - {key: release, label: Versão entregue, type: text, required: true}
         - {key: evidence, label: Evidências, type: textarea, required: true, custom_field: Evidência de Homologação}
-        - {key: decision, label: Resultado, type: choice, options: [Homologada, Homologada com ressalvas, Devolvida], required: true}
+        - {key: decision, label: Resultado, type: choice, options: [Homologada, Homologada com ressalvas], required: true}
         - {key: reservations, label: Ressalvas, type: textarea, required: false, custom_field: H Observações}
         - {key: responsible, label: Responsável pela homologação, type: text, required: true, custom_field: H Responsável}
         - {key: homologation_date, label: Data da homologação, type: date, required: true, custom_field: H Data}
@@ -124,3 +140,70 @@ spec:
       title: Homologação com Ressalvas
       document: homologation-term
       fields: *homologation_fields
+    reject_to_correction:
+      title: Devolução para Correção
+      document: null
+      fields:
+        - {key: reason, label: Motivo da devolução, type: textarea, required: true}
+        - {key: pending_items, label: Pendências a corrigir, type: textarea, required: true}
+        - {key: responsible, label: Responsável esperado pela correção, type: text, required: true}
+        - {key: evidence, label: Evidências da não conformidade, type: textarea, required: true}
+        - {key: return_stage, label: Etapa de retorno após correção, type: choice, options: [Validação Técnica], required: true}
+    block:
+      title: Registro de Bloqueio
+      document: null
+      fields: &blocking_fields
+        - {key: reason, label: Motivo do bloqueio, type: textarea, required: true}
+        - {key: responsible, label: Responsável pela resolução, type: text, required: true}
+        - {key: impact, label: Impacto do bloqueio, type: textarea, required: true}
+        - {key: evidence, label: Evidências ou referências, type: textarea, required: true}
+    block_homologation:
+      title: Bloqueio da Homologação
+      document: null
+      fields: *blocking_fields
+    resume_execution:
+      title: Retomada da Demanda Bloqueada
+      document: null
+      fields:
+        - {key: reason, label: Motivo da retomada, type: textarea, required: true}
+        - {key: resolution, label: Resolução do impedimento, type: textarea, required: true}
+        - {key: responsible, label: Responsável pela retomada, type: text, required: true}
+        - {key: impact, label: Impacto residual, type: textarea, required: true}
+        - {key: evidence, label: Evidências da resolução, type: textarea, required: true}
+    deploy:
+      title: Registro de Implantação e Monitoramento
+      document: deployment-record
+      fields:
+        - {key: deployment_plan, label: Plano de implantação, type: textarea, required: true}
+        - {key: rollback_plan, label: Plano de rollback, type: textarea, required: true}
+        - {key: security_assessment, label: Verificação de segurança, type: textarea, required: true}
+        - {key: operational_readiness, label: Preparação da operação, type: textarea, required: true}
+        - {key: release, label: Versão implantada, type: text, required: true}
+        - {key: deployment_date, label: Data da implantação, type: date, required: true}
+        - {key: result, label: Resultado da implantação, type: choice, options: [Implantada com sucesso, Implantada com ressalvas], required: true}
+        - {key: evidence, label: Evidências da implantação, type: textarea, required: true}
+        - {key: rollback_applied, label: Rollback aplicado, type: choice, options: [Não, Sim], required: true}
+        - {key: monitoring, label: Monitoramento inicial, type: textarea, required: true}
+        - {key: responsible, label: Responsável pela implantação, type: text, required: true}
+    send_to_receipt:
+      title: Preparação do Recebimento
+      document: receipt-opinion
+      fields:
+        - {key: acceptance, label: Aceite da entrega, type: choice, options: [Aceita, Aceita com ressalvas], required: true}
+        - {key: measurement, label: Medição realizada, type: textarea, required: true}
+        - {key: sla, label: Verificação de SLA, type: choice, options: [Atendido, Não aplicável], required: true}
+        - {key: opinion, label: Parecer de recebimento, type: textarea, required: true}
+        - {key: documentation, label: Documentação conferida, type: textarea, required: true}
+        - {key: evidence, label: Evidências de recebimento, type: textarea, required: true}
+        - {key: responsible, label: Fiscal responsável, type: text, required: true}
+    record_receipt:
+      title: Encerramento Institucional
+      document: closure-term
+      fields:
+        - {key: final_documentation, label: Documentação final, type: textarea, required: true}
+        - {key: pending_items, label: Pendências remanescentes, type: textarea, required: true}
+        - {key: operations_handoff, label: Transição para operação ou sustentação, type: textarea, required: true}
+        - {key: lessons_learned, label: Lições aprendidas, type: textarea, required: true}
+        - {key: evidence, label: Evidências de encerramento, type: textarea, required: true}
+        - {key: decision, label: Decisão de encerramento, type: choice, options: [Encerrar demanda, Encerrar com pendências registradas], required: true}
+        - {key: responsible, label: Responsável pelo encerramento, type: text, required: true}

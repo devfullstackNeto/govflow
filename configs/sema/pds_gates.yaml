@@ -7,8 +7,18 @@ spec:
     G1: {name: "Pronta para análise", requirements: [description, requester_area]}
     G2: {name: "Pronta para priorização", requirements: [priority, urgency, scope]}
     G3: {name: "Pronta para execução", requirements: [assignee, acceptance_criteria]}
-    G4: {name: "Pronta para testes", requirements: [implementation_evidence]}
-    G5: {name: "Pronta para homologação", requirements: [technical_evidence, homologation_evidence]}
-    G6: {name: "Pronta para produção", requirements: [deployment_evidence]}
-    G7: {name: "Pronta para recebimento", requirements: [receipt_evidence]}
-    G8: {name: "Pronta para encerramento", requirements: [closing_evidence]}
+    G4:
+      name: "Pronta para testes"
+      requirements: [implementation_summary, release_build, review_evidence, basic_tests, acceptance_evidence, implementation_evidence]
+    G5:
+      name: "Pronta para homologação"
+      requirements: [technical_checklist, technical_version, technical_environment, technical_acceptance, technical_evidence, technical_result]
+    G6:
+      name: "Pronta para produção"
+      requirements: [homologation_approved, deployment_plan, rollback_plan, security_assessment, operational_readiness, deployment_evidence]
+    G7:
+      name: "Pronta para recebimento"
+      requirements: [deployment_result, deployed_version, deployment_evidence, initial_monitoring, receipt_evidence]
+    G8:
+      name: "Pronta para encerramento"
+      requirements: [receipt_acceptance, receipt_measurement, receipt_sla, receipt_opinion, receipt_documentation, final_documentation, remaining_pendings, operations_handoff, lessons_learned, closing_evidence]

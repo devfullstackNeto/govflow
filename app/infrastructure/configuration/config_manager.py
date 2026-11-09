@@ -24,6 +24,8 @@ class ConfigManager:
         values["config_file"] = selected_file
         if environment.redmine_api_key:
             values["redmine_api_key"] = environment.redmine_api_key
+        if environment.identity_session_secret:
+            values["identity_session_secret"] = environment.identity_session_secret
         command_line_values = {
             key: value for key, value in (overrides or {}).items() if value is not None
         }

@@ -9,6 +9,7 @@ from app.web import main
 class Reader:
     def __init__(self) -> None:
         self.attached = False
+        self.evidence = []
 
     def issue(self, issue_id: int) -> Issue:
         attachments = (
@@ -26,6 +27,7 @@ class Reader:
             if self.attached
             else []
         )
+        attachments.extend(self.evidence)
         return Issue(
             id=issue_id,
             subject="Demanda institucional",
@@ -51,6 +53,17 @@ class Writer:
     def upload_and_attach(self, issue_id, content, filename, **kwargs):
         self.calls.append((issue_id, content, filename, kwargs))
         self.reader.attached = True
+        if not filename.startswith("DEMANDA-"):
+            self.reader.evidence.append(
+                Attachment(
+                    id=90 + len(self.reader.evidence),
+                    filename=filename,
+                    filesize=len(content),
+                    content_type=kwargs.get("content_type"),
+                    description=kwargs.get("description"),
+                    content_url=f"https://redmine.example/attachments/{filename}",
+                )
+            )
 
 
 def _configure(monkeypatch):
@@ -92,6 +105,7 @@ def test_attach_document_uploads_then_confirms_redmine_attachment(monkeypatch) -
     _, writer = _configure(monkeypatch)
     client = TestClient(main.app)
     client.cookies.set("govflow_demo_role", "Demandante")
+    client.headers["Origin"] = "http://testserver"
 
     response = client.post(
         "/demands/42/documents/registration-fiche/attach",
@@ -106,10 +120,27 @@ def test_attach_document_uploads_then_confirms_redmine_attachment(monkeypatch) -
     assert "gerado e anexado" in writer.calls[0][3]["notes"]
 
 
+def test_completed_action_reuses_existing_generator_and_attaches_document(monkeypatch) -> None:
+    reader, writer = _configure(monkeypatch)
+
+    warning = main._attach_process_document_for_completed_action(
+        reader,
+        writer,
+        42,
+        "registration-fiche",
+        "Demandante",
+    )
+
+    assert warning is None
+    assert writer.calls[0][2] == "DEMANDA-42_Ficha-Registro_v1.pdf"
+    assert writer.calls[0][1].startswith(b"%PDF-")
+
+
 def test_external_evidence_uses_redmine_upload_and_rejects_executable(monkeypatch) -> None:
     _, writer = _configure(monkeypatch)
     client = TestClient(main.app)
     client.cookies.set("govflow_demo_role", "Analista CSTI")
+    client.headers["Origin"] = "http://testserver"
 
     success = client.post(
         "/demands/42/evidence",
@@ -126,4 +157,32 @@ def test_external_evidence_uses_redmine_upload_and_rejects_executable(monkeypatc
     assert writer.calls[-1][2] == "evidencia.pdf"
     assert writer.calls[-1][3]["content_type"] == "application/pdf"
     assert rejected.status_code == 422
-    assert "tipo de arquivo" in rejected.text
+    assert "extensão perigosa" in rejected.text
+
+
+def test_external_evidence_supports_multiple_files_and_enforces_role(monkeypatch) -> None:
+    _, writer = _configure(monkeypatch)
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Homologador")
+    client.headers["Origin"] = "http://testserver"
+
+    response = client.post(
+        "/demands/42/evidence",
+        files=[
+            ("evidence", ("relatorio.pdf", b"%PDF-report", "application/pdf")),
+            ("evidence", ("notas.txt", b"evidencia", "text/plain")),
+        ],
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert [call[2] for call in writer.calls[-2:]] == ["relatorio.pdf", "notas.txt"]
+    assert writer.calls[-1][3]["notes"] == "Evidência 'notas.txt' anexada à demanda."
+
+    client.cookies.set("govflow_demo_role", "Fiscal")
+    forbidden = client.post(
+        "/demands/42/evidence",
+        files={"evidence": ("fiscal.txt", b"evidencia", "text/plain")},
+    )
+    assert forbidden.status_code == 403
+    assert all(call[2] != "fiscal.txt" for call in writer.calls)

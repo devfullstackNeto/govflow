@@ -100,8 +100,8 @@ def test_post_rejects_tracker_incompatible_with_project(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert writer.called is False
-    assert "Tracker inválido." in response.text
-    assert 'value="3"' in response.text
+    assert "Selecione o tipo de registro Demanda" in response.text
+    assert 'id="tracker-id" name="tracker_id" type="hidden" value="3"' in response.text
 
 
 def test_post_rejects_assignee_incompatible_with_project(monkeypatch) -> None:

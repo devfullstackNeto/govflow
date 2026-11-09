@@ -1,0 +1,21 @@
+apiVersion: govflow/v1
+kind: IdentityRoleMapping
+metadata: {name: sema-redmine-roles}
+spec:
+  redmine_roles:
+    Demandante: Demandante
+    Solicitante: Demandante
+    Gerente: Gestor do Negócio
+    Gestor da Área: Gestor do Negócio
+    Triagem e Atendimento: Analista CSTI
+    Analista Técnico: Analista CSTI
+    Analista de Negócio: Analista CSTI
+    Executor e Fábrica: Executor / Fábrica
+    Desenvolvedor: Executor / Fábrica
+    Validador Técnico: Validador Técnico
+    Testador: Validador Técnico
+    Homologador: Homologador
+    Fiscal: Fiscal
+    Governança / CPQSI: Governança / CPQSI
+    Administrador: Administrador
+    Administrador da Solução: Administrador

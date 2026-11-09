@@ -1,6 +1,15 @@
 from fastapi.testclient import TestClient
 
-from app.modules.redmine.application.models import IssuePriority, Project, Tracker
+from app.modules.redmine.application.evidence_service import (
+    ConfirmedEvidence,
+    EvidenceAttachmentResult,
+)
+from app.modules.redmine.application.models import (
+    IssuePriority,
+    Project,
+    ProjectDetails,
+    Tracker,
+)
 from app.web import main
 
 
@@ -18,6 +27,15 @@ class FakeReader:
 
     def custom_fields(self):
         return []
+
+    def project_details(self, project_id):
+        return ProjectDetails(
+            id=project_id,
+            name="PDS",
+            identifier="pds",
+            trackers=self.trackers(),
+            issue_custom_fields=[],
+        )
 
 
 class FakeWriter:
@@ -67,3 +85,51 @@ def test_web_form_creates_and_displays_issue(monkeypatch) -> None:
     assert "Abrir no Redmine" in response.text
     assert writer.demand is not None
     assert "Impacto percebido: Alto" in writer.demand.description
+
+
+def test_creation_accepts_multiple_evidence_and_displays_confirmed_ids(monkeypatch) -> None:
+    writer = FakeWriter()
+    captured = []
+
+    class Attacher:
+        def execute(self, issue_id, files, *, origin):
+            captured.extend(files)
+            attached = tuple(
+                ConfirmedEvidence(
+                    attachment_id=80 + index,
+                    filename=item.filename,
+                    content_type=item.content_type,
+                    size=len(item.content),
+                    content_url=f"http://redmine/attachments/{80 + index}",
+                    origin=origin,
+                )
+                for index, item in enumerate(files, start=1)
+            )
+            return EvidenceAttachmentResult(len(files), attached, (), ())
+
+    monkeypatch.setattr(
+        main,
+        "_services",
+        lambda: (FakeReader(), writer, "http://redmine"),
+    )
+    monkeypatch.setattr(main, "AttachEvidenceUseCase", lambda *_args: Attacher())
+    response = TestClient(main.app).post(
+        "/demands",
+        data={
+            "project_id": "1",
+            "requester_area": "TI",
+            "title": "Demanda com evidências",
+            "description": "Descrição válida",
+            "requester": "Ana",
+        },
+        files=[
+            ("evidence_files", ("contexto.pdf", b"%PDF-context", "application/pdf")),
+            ("evidence_files", ("dados.csv", b"campo,valor", "text/csv")),
+        ],
+    )
+
+    assert response.status_code == 200
+    assert [item.filename for item in captured] == ["contexto.pdf", "dados.csv"]
+    assert "ID 81" in response.text
+    assert "ID 82" in response.text
+    assert "Arquivos da demanda" in response.text

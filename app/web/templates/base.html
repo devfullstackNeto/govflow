@@ -5,31 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}GovFlow{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/theme.css">
-  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/layout.css?v=sidebar-area-final-3">
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/animations.css">
   <link rel="stylesheet" href="/static/css/ux.css">
   <link rel="stylesheet" href="/static/css/guided-experience.css">
   <link rel="stylesheet" href="/static/css/product-experience.css">
-  <link rel="stylesheet" href="/static/css/design-system-v6.css">
+  <link rel="stylesheet" href="/static/css/design-system-v6.css?v=global-responsive-20260921">
   <link rel="stylesheet" href="/static/css/presentation-polish.css">
+  <link rel="stylesheet" href="/static/css/operational-ux.css?v=20260921-transverse">
   {% block styles %}{% endblock %}
 </head>
-<body{% if request.url.path == '/demands/new' %} class="page-demand-wizard"{% endif %}>
+<body{% if demand_wizard_page|default(false) %} class="page-demand-wizard"{% endif %}>
   {% include "layout/sidebar.html" %}
   <div class="portal-shell">
     {% include "layout/navbar.html" %}
-    <main class="portal-content">
+    <main class="portal-content{% if demand_wizard_page|default(false) %} portal-content--full{% endif %}">
       {% include "layout/breadcrumb.html" %}
-      {% include "components/page_help.html" %}
+      {% if not demand_wizard_page|default(false) %}{% include "components/page_help.html" %}{% endif %}
       {% block content %}{% endblock %}
     </main>
     {% include "layout/footer.html" %}
   </div>
   {% include "components/command_palette.html" %}
   {% include "components/onboarding.html" %}
-  <script src="/static/js/guided_experience.js"></script>
+  <script src="/static/js/guided_experience.js?v=marco4-20260831"></script>
   <script src="/static/js/product_experience.js"></script>
   <script src="/static/js/presentation_polish.js"></script>
+  <script src="/static/js/sidebar.js?v=sidebar-area-final-9"></script>
 </body>
 </html>

@@ -52,6 +52,7 @@ class RedmineReadService:
         tracker_id: int | str | None = None,
         priority_id: int | None = None,
         assigned_to_id: int | None = None,
+        author_id: int | None = None,
         subject: str | None = None,
         sort: str = "updated_on:desc",
     ) -> IssuePage:
@@ -65,6 +66,7 @@ class RedmineReadService:
             tracker_id=tracker_id,
             priority_id=priority_id,
             assigned_to_id=assigned_to_id,
+            author_id=author_id,
             subject=subject,
             sort=sort,
         )
@@ -103,6 +105,11 @@ class RedmineReadService:
         """Lista responsáveis quando a API permitir sua consulta."""
 
         return self._cached("users", self._provider.users.list)
+
+    def user(self, user_id: int):
+        """Obtém identidade e memberships do usuário oficial do Redmine."""
+
+        return self._provider.users.get(user_id)
 
     def roles(self):
         return self._cached("roles", self._provider.roles.list)

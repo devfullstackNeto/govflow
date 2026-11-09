@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Resultado dos anexos · GovFlow{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/evidence-upload.css">{% endblock %}
+{% block breadcrumb %}Demandas / #{{ issue.id }} / Evidências{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Demanda #{{ issue.id }}</p><h1>Resultado do envio de evidências</h1><p>A demanda permanece registrada no Redmine mesmo quando um arquivo falha.</p></div></header>
+{% if result and result.confirmed %}<section class="card"><h2>Arquivos confirmados</h2><ul>{% for item in result.confirmed %}<li><strong>{{ item.filename }}</strong> · attachment ID {{ item.attachment_id }}{% if item.already_present %} · já estava anexado{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% if upload_errors or (result and result.failed) %}<section class="card"><div class="error" role="alert"><strong>Alguns arquivos precisam de atenção.</strong><ul>{% for filename, message in upload_errors.items() %}<li>{{ filename }}: {{ message }}</li>{% endfor %}{% if result %}{% for item in result.failed %}<li>{{ item.filename }}: {{ item.message }}</li>{% endfor %}{% endif %}</ul></div><p>Arquivos já confirmados não serão duplicados quando nome e tamanho coincidirem.</p>{% from "components/evidence_upload.html" import evidence_upload %}<form method="post" action="/demands/{{ issue.id }}/evidence" enctype="multipart/form-data">{{ evidence_upload('evidence', 'retry-evidence-files', upload_policy, true) }}<button type="submit">Tentar novamente</button></form></section>{% endif %}
+<nav class="success-actions"><a class="button" href="/demands/{{ issue.id }}#documents">Voltar à demanda</a><a class="button button-secondary" href="/demands">Central de Demandas</a></nav>
+<script src="/static/js/evidence_upload.js"></script>
+{% endblock %}

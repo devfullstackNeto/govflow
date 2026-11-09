@@ -38,6 +38,15 @@ class RedmineClient:
     def get_users(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/users.json", "users", model)
 
+    def get_user(self, user_id: int, model: type[Model]) -> Model:
+        response = self._client.get(
+            f"/users/{user_id}.json",
+            params={"include": "memberships"},
+        )
+        response.raise_for_status()
+        self._observe_response(response)
+        return model.model_validate(response.json()["user"])
+
     def get_projects(self, model: type[Model]) -> list[Model]:
         return self._get_collection("/projects.json", "projects", model)
 
@@ -119,6 +128,7 @@ class RedmineClient:
         tracker_id: int | str | None = None,
         priority_id: int | None = None,
         assigned_to_id: int | None = None,
+        author_id: int | None = None,
         subject: str | None = None,
         sort: str = "updated_on:desc",
     ) -> tuple[list[Model], int, int, int]:
@@ -130,6 +140,7 @@ class RedmineClient:
             "tracker_id": tracker_id,
             "priority_id": priority_id,
             "assigned_to_id": assigned_to_id,
+            "author_id": author_id,
             "subject": subject,
             "sort": sort,
         }

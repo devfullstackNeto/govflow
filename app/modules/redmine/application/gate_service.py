@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -69,11 +70,58 @@ class GateService:
         "requester_area": "Área Solicitante",
         "urgency": "Urgência Declarada",
         "acceptance_criteria": "Critérios de Aceite",
-        "technical_evidence": "VT04 Evidências anexadas",
-        "homologation_evidence": "Evidência de Homologação",
-        "deployment_evidence": "Evidência de Implantação",
-        "receipt_evidence": "Evidência de Recebimento",
-        "closing_evidence": "Parecer Fiscal",
+    }
+    _JOURNAL_SOURCES = {
+        "implementation_summary": ("Conclusão da Execução", "Resumo do que foi executado"),
+        "release_build": ("Conclusão da Execução", "Versão, build ou release"),
+        "review_evidence": ("Conclusão da Execução", "Revisão técnica ou por pares"),
+        "basic_tests": ("Conclusão da Execução", "Testes básicos executados"),
+        "acceptance_evidence": (
+            "Conclusão da Execução",
+            "Critérios aplicáveis verificados",
+        ),
+        "implementation_evidence": ("Conclusão da Execução", "Evidências técnicas"),
+        "technical_version": ("Validação Técnica", "Versão validada"),
+        "technical_environment": ("Validação Técnica", "Ambiente validado"),
+        "technical_acceptance": (
+            "Validação Técnica",
+            "Resultado dos critérios de aceite",
+        ),
+        "technical_evidence": ("Validação Técnica", "Evidências e referências"),
+        "technical_result": ("Validação Técnica", "Decisão"),
+        "homologation_approved": ("Homologação", "Resultado"),
+        "deployment_plan": ("Registro de Implantação", "Plano de implantação"),
+        "rollback_plan": ("Registro de Implantação", "Plano de rollback"),
+        "security_assessment": ("Registro de Implantação", "Verificação de segurança"),
+        "operational_readiness": ("Registro de Implantação", "Preparação da operação"),
+        "deployment_evidence": ("Registro de Implantação", "Evidências da implantação"),
+        "deployment_result": ("Registro de Implantação", "Resultado da implantação"),
+        "deployed_version": ("Registro de Implantação", "Versão implantada"),
+        "initial_monitoring": ("Registro de Implantação", "Monitoramento inicial"),
+        "receipt_evidence": ("Preparação do Recebimento", "Evidências de recebimento"),
+        "receipt_acceptance": ("Preparação do Recebimento", "Aceite da entrega"),
+        "receipt_measurement": ("Preparação do Recebimento", "Medição realizada"),
+        "receipt_sla": ("Preparação do Recebimento", "Verificação de SLA"),
+        "receipt_opinion": ("Preparação do Recebimento", "Parecer de recebimento"),
+        "receipt_documentation": (
+            "Preparação do Recebimento",
+            "Documentação conferida",
+        ),
+        "final_documentation": ("Encerramento Institucional", "Documentação final"),
+        "remaining_pendings": ("Encerramento Institucional", "Pendências remanescentes"),
+        "operations_handoff": (
+            "Encerramento Institucional",
+            "Transição para operação ou sustentação",
+        ),
+        "lessons_learned": ("Encerramento Institucional", "Lições aprendidas"),
+        "closing_evidence": ("Encerramento Institucional", "Evidências de encerramento"),
+    }
+    _ACCEPTED_VALUES = {
+        "technical_result": {"Aprovar validação", "Aprovar com ressalva"},
+        "homologation_approved": {"Homologada", "Homologada com ressalvas"},
+        "deployment_result": {"Implantada com sucesso", "Implantada com ressalvas"},
+        "receipt_acceptance": {"Aceita", "Aceita com ressalvas"},
+        "receipt_sla": {"Atendido", "Não aplicável"},
     }
     _TRANSITION_GATES = {
         "triage": "G1",
@@ -92,6 +140,38 @@ class GateService:
     def for_action(self, action: str, issue: Issue) -> GateEvaluation | None:
         gate = self._TRANSITION_GATES.get(action)
         return self.evaluate(gate, issue) if gate else None
+
+    @classmethod
+    def gate_for_action(cls, action: str) -> str | None:
+        """Expõe a associação real de transição e gate para interfaces consultivas."""
+
+        return cls._TRANSITION_GATES.get(action)
+
+    @classmethod
+    def form_can_supply(
+        cls, requirement: str, fields: tuple[object, ...], issue: Issue
+    ) -> bool:
+        """Indica se o formulário da própria ação pode completar um requisito pendente."""
+
+        labels = {str(getattr(field, "label", "")) for field in fields}
+        custom_fields = {str(getattr(field, "custom_field", "")) for field in fields}
+        source = cls._JOURNAL_SOURCES.get(requirement)
+        if source is not None:
+            return source[1] in labels
+        if requirement == "technical_checklist":
+            return all(
+                any(label.startswith(f"VT{index:02d} -") for label in labels)
+                for index in range(1, 11)
+            )
+        mapped_field = cls._FIELD_SOURCES.get(requirement)
+        available_fields = {
+            str(field.get("name")) for field in issue.custom_fields or []
+        }
+        return bool(
+            mapped_field
+            and mapped_field in custom_fields
+            and mapped_field in available_fields
+        )
 
     def evaluate(self, gate: str, issue: Issue) -> GateEvaluation:
         policy = self._gates.get(gate)
@@ -142,10 +222,21 @@ class GateService:
             return self._value(name, self._name(issue.priority), "Prioridade")
         if name == "assignee":
             return self._value(name, self._name(issue.assigned_to), "Responsável")
-        if name == "implementation_evidence":
-            if issue.journals is None:
-                return GateRequirement(name, GateState.UNKNOWN, "Journals não disponíveis.")
-            return self._value(name, issue.journals, "Evidência de implementação")
+        if name == "technical_checklist":
+            return self._technical_checklist(issue)
+        journal_source = self._JOURNAL_SOURCES.get(name)
+        if journal_source is not None:
+            marker, label = journal_source
+            value = self._journal_value(issue, marker, label)
+            accepted = self._ACCEPTED_VALUES.get(name)
+            if accepted is not None and value not in accepted:
+                expected = " ou ".join(sorted(accepted))
+                return GateRequirement(
+                    name,
+                    GateState.FAIL,
+                    f"{label} deve indicar {expected}.",
+                )
+            return self._value(name, value, label)
         source = self._FIELD_SOURCES.get(name)
         if source is None:
             return GateRequirement(name, GateState.UNKNOWN, "Fonte de validação não configurada.")
@@ -156,6 +247,60 @@ class GateService:
         if field is None:
             return GateRequirement(name, GateState.UNKNOWN, f"Campo '{source}' não configurado.")
         return self._value(name, field.get("value"), source)
+
+    def _technical_checklist(self, issue: Issue) -> GateRequirement:
+        accepted = {"Conforme", "Não aplicável"}
+        missing = []
+        for index in range(1, 11):
+            label_prefix = f"VT{index:02d} -"
+            value = self._journal_value_by_prefix(issue, "Validação Técnica", label_prefix)
+            if value not in accepted:
+                missing.append(f"VT{index:02d}")
+        if missing:
+            return GateRequirement(
+                "technical_checklist",
+                GateState.FAIL,
+                "Checklist técnico incompleto ou não conforme: " + ", ".join(missing) + ".",
+            )
+        return GateRequirement(
+            "technical_checklist",
+            GateState.PASS,
+            "Checklist técnico conforme.",
+        )
+
+    @staticmethod
+    def _journal_value(issue: Issue, marker: str, label: str) -> str | None:
+        pattern = re.compile(
+            rf"\*\*{re.escape(label)}:\*\*\s*(?P<value>.*?)(?=\n\*\*|\Z)",
+            re.DOTALL,
+        )
+        for journal in reversed(issue.journals or []):
+            notes = str(journal.get("notes") or "") if isinstance(journal, dict) else str(
+                getattr(journal, "notes", "") or ""
+            )
+            if marker.casefold() not in notes.casefold():
+                continue
+            match = pattern.search(notes)
+            if match:
+                return match.group("value").strip()
+        return None
+
+    @staticmethod
+    def _journal_value_by_prefix(issue: Issue, marker: str, prefix: str) -> str | None:
+        pattern = re.compile(
+            rf"\*\*{re.escape(prefix)}[^:]*:\*\*\s*(?P<value>.*?)(?=\n\*\*|\Z)",
+            re.DOTALL,
+        )
+        for journal in reversed(issue.journals or []):
+            notes = str(journal.get("notes") or "") if isinstance(journal, dict) else str(
+                getattr(journal, "notes", "") or ""
+            )
+            if marker.casefold() not in notes.casefold():
+                continue
+            match = pattern.search(notes)
+            if match:
+                return match.group("value").strip()
+        return None
 
     @staticmethod
     def _value(name: str, value: object | None, label: str) -> GateRequirement:

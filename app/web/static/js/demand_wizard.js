@@ -1,45 +1,54 @@
 (() => {
-  const form = document.querySelector("#demand-wizard");
-  if (!form) {
-    return;
-  }
+  "use strict";
 
+  const form = document.querySelector("#demand-wizard");
+  if (!form) return;
+
+  const AUTOSAVE_KEY = "govflow-demand-autosave-v1";
+  const DRAFT_KEY = "govflow-demand-draft";
   const steps = [...form.querySelectorAll("fieldset[data-step]")];
-  document.querySelectorAll("[data-step-companion]").forEach((field) => {
-    form.querySelector(`[data-step="${field.dataset.stepCompanion}"]`)?.prepend(field);
-  });
   const stepperItems = [...document.querySelectorAll("[data-stepper-item]")];
   const previousButton = form.querySelector("[data-previous]");
   const nextButton = form.querySelector("[data-next]");
+  const startButton = form.querySelector("[data-start]");
   const submitButton = form.querySelector("[data-submit]");
   const progress = document.querySelector("#wizard-progress");
   const status = document.querySelector("#wizard-step-status");
   const summary = document.querySelector("#wizard-summary");
   const lastStep = steps.length - 1;
-  let currentStep = initialStep(form.dataset.serverErrorStep, lastStep);
+  form.dataset.projectCompatible = String(
+    Boolean(form.elements.project_id.value && form.elements.tracker_id.value),
+  );
+  let currentStep = initialStep(form.dataset.serverErrorStep);
+  let dirty = false;
+  let submitting = false;
+  let autosaveTimer;
+  let pendingNavigation = "";
 
-  function initialStep(serverErrorStep, lastIndex) {
-    const candidate = Number.parseInt(serverErrorStep, 10) - 1;
-    return Number.isNaN(candidate) ? 0 : clampStep(candidate, lastIndex);
+  function clampStep(step) {
+    return Math.min(lastStep, Math.max(0, step));
   }
 
-  function clampStep(step, lastIndex) {
-    return Math.min(lastIndex, Math.max(0, step));
+  function initialStep(serverErrorStep) {
+    const candidate = Number.parseInt(serverErrorStep, 10) - 1;
+    return Number.isNaN(candidate) ? 0 : clampStep(candidate);
   }
 
   function setStep(step) {
-    currentStep = clampStep(step, lastStep);
+    currentStep = clampStep(step);
+    form.querySelector('[name="wizard_step"]').value = String(currentStep + 1);
     steps.forEach((fieldset, index) => {
       fieldset.hidden = index !== currentStep;
     });
     updateStepper();
     updateActions();
     updateProgress();
-
-    if (currentStep === lastStep) {
-      renderSummary();
-    }
-    document.dispatchEvent(new CustomEvent("govflow:wizard-step", { detail: currentStep + 1 }));
+    renderCompleteness();
+    renderQualityAlerts();
+    if (currentStep === lastStep) renderSummary();
+    document.dispatchEvent(
+      new CustomEvent("govflow:wizard-step", { detail: currentStep + 1 }),
+    );
   }
 
   function updateStepper() {
@@ -47,24 +56,29 @@
       const isCurrent = index === currentStep;
       item.classList.toggle("active", isCurrent);
       item.classList.toggle("completed", index < currentStep);
-      item.toggleAttribute("aria-current", isCurrent);
-      if (isCurrent) {
-        item.setAttribute("aria-current", "step");
-      }
+      item.classList.toggle("pending", index > currentStep);
+      item.removeAttribute("aria-current");
+      if (isCurrent) item.setAttribute("aria-current", "step");
     });
   }
 
   function updateActions() {
-    previousButton.hidden = currentStep === 0;
-    previousButton.disabled = currentStep === 0;
-    nextButton.hidden = currentStep === lastStep;
-    nextButton.disabled = currentStep === lastStep;
-    submitButton.hidden = currentStep !== lastStep;
+    const isFirst = currentStep === 0;
+    const isLast = currentStep === lastStep;
+    previousButton.hidden = isFirst;
+    previousButton.disabled = isFirst;
+    startButton.hidden = isFirst;
+    startButton.disabled = isFirst;
+    nextButton.hidden = isLast;
+    nextButton.disabled = isLast;
+    submitButton.hidden = !isLast;
+    submitButton.disabled = !isLast || !allStepsValid();
   }
 
   function updateProgress() {
     const stepNumber = currentStep + 1;
     progress.value = stepNumber;
+    progress.textContent = `Etapa ${stepNumber} de ${steps.length}`;
     status.textContent = `Etapa ${stepNumber} de ${steps.length}`;
   }
 
@@ -75,7 +89,7 @@
   function selectedLabel(name) {
     const field = form.elements[name];
     const option = field?.selectedOptions?.[0];
-    return option?.textContent?.trim() || fieldValue(name);
+    return option?.value ? option.textContent.trim() : "Não informado";
   }
 
   function summaryCard(title, fields) {
@@ -84,16 +98,19 @@
     const heading = document.createElement("h3");
     heading.textContent = title;
     section.append(heading);
-
-    fields.forEach(({ name, label, select = false, multiline = false }) => {
+    fields.forEach(({
+      name,
+      label,
+      select = false,
+      multiline = false,
+      value = null,
+    }) => {
       const row = document.createElement("p");
       const key = document.createElement("strong");
       const content = document.createElement("span");
       key.textContent = `${label}: `;
-      content.textContent = select ? selectedLabel(name) : fieldValue(name);
-      if (multiline) {
-        content.style.whiteSpace = "pre-wrap";
-      }
+      content.textContent = value || (select ? selectedLabel(name) : fieldValue(name));
+      if (multiline) content.className = "preserve-lines";
       row.append(key, content);
       section.append(row);
     });
@@ -104,64 +121,249 @@
     summary.replaceChildren(
       summaryCard("Origem", [
         { name: "requester_area", label: "Área Solicitante" },
-        { name: "sistema", label: "Sistema" },
-        { name: "requester", label: "Solicitante" },
+        { name: "sistema", label: "Sistema ou Produto" },
+        { name: "requester", label: "Solicitante", select: true },
         { name: "project_id", label: "Projeto", select: true },
       ]),
-      summaryCard("Necessidade", [
+      summaryCard("Problema", [
         { name: "title", label: "Título" },
-        { name: "description", label: "Descrição", multiline: true },
+        { name: "description", label: "Problema atual", multiline: true },
+        { name: "current_situation", label: "Situação existente", multiline: true },
+        { name: "affected_people", label: "Pessoas afetadas", multiline: true },
+      ]),
+      summaryCard("Resultado esperado", [
         { name: "objetivo", label: "Objetivo", multiline: true },
-        { name: "beneficio_esperado", label: "Benefício Esperado", multiline: true },
-      ]),
-      summaryCard("Valor e impacto", [
-        { name: "demand_type", label: "Tipo", select: true },
-        { name: "benefit_type", label: "Benefício", select: true },
-        { name: "risk", label: "Risco", select: true },
+        { name: "beneficio_esperado", label: "Benefício esperado", multiline: true },
         { name: "urgencia", label: "Urgência", select: true },
+        { name: "risk", label: "Risco", select: true },
       ]),
-      summaryCard("Contexto técnico e responsáveis", [
-        { name: "tracker_id", label: "Tracker", select: true },
+      summaryCard("Classificação", [
+        { name: "tracker_id", label: "Tipo de registro", value: "Demanda" },
         { name: "priority_id", label: "Prioridade", select: true },
         { name: "assigned_to_id", label: "Responsável", select: true },
-        { name: "category_id", label: "Categoria", select: true },
-        { name: "version_id", label: "Versão", select: true },
-        { name: "due_date", label: "Data Prevista" },
+        { name: "due_date", label: "Data desejada para atendimento" },
       ]),
       summaryCard("Evidências", [
         { name: "evidence", label: "Referências", multiline: true },
       ]),
     );
-    renderQualityAlerts(document.querySelector("#review-alerts"));
+    renderQualityAlerts(document.querySelector("#review-alerts"), true);
   }
 
-  function qualityAlerts() {
+  function setFieldError(field, message) {
+    const label = field.closest("label") || field.parentElement;
+    let output = label.querySelector("[data-client-error]");
+    if (!output) {
+      output = document.createElement("span");
+      output.className = "field-error";
+      output.dataset.clientError = "";
+      output.id = `${field.name}-client-error`;
+      label.append(output);
+    }
+    output.textContent = message;
+    output.hidden = !message;
+    field.toggleAttribute("aria-invalid", Boolean(message));
+    if (message) field.setAttribute("aria-describedby", output.id);
+  }
+
+  function semanticError(field) {
+    const value = field.value.trim();
+    const generic = /^(teste|test|asdf|xxx+|n\/a|não informado|melhoria|sistema)$/i;
+    if (generic.test(value)) return "Informe um conteúdo específico para esta demanda.";
+    if (field.name === "title" && value.length < 12) {
+      return "Use um título com pelo menos 12 caracteres.";
+    }
+    if (field.name === "description" && value.length < 40) {
+      return "Descreva o problema com mais detalhes.";
+    }
+    if (field.name === "objetivo" && value.length < 25) {
+      return "Explique o resultado esperado com mais detalhes.";
+    }
+    return "";
+  }
+
+  function validateField(field) {
+    let message = "";
+    if (!field.checkValidity()) message = field.validationMessage;
+    if (!message && ["title", "description", "objetivo"].includes(field.name)) {
+      message = semanticError(field);
+    }
+    setFieldError(field, message);
+    return !message;
+  }
+
+  function validateCurrentStep() {
+    const fields = [...steps[currentStep].querySelectorAll("input, select, textarea")];
+    const invalid = fields.filter((field) => !validateField(field));
+    const project = form.elements.project_id;
+    if (
+      currentStep === 0
+      && project.value
+      && form.dataset.projectCompatible === "false"
+    ) {
+      setFieldError(
+        project,
+        "Não foi possível confirmar o tracker Demanda para este projeto.",
+      );
+      invalid.push(project);
+    }
+    if (invalid.length) {
+      document.querySelector("#action-missing").textContent =
+        `Há ${invalid.length} campo(s) que precisam de revisão.`;
+      invalid[0].focus();
+      return false;
+    }
+    return true;
+  }
+
+  function fieldIsValid(field) {
+    if (!field.checkValidity()) return false;
+    if (["title", "description", "objetivo"].includes(field.name)) {
+      return !semanticError(field);
+    }
+    return true;
+  }
+
+  function allStepsValid() {
+    const fields = [...form.querySelectorAll("input, select, textarea")];
+    return fields.every(fieldIsValid)
+      && form.dataset.projectCompatible !== "false";
+  }
+
+  function validateAllSteps() {
+    const fields = [...form.querySelectorAll("input, select, textarea")];
+    const invalid = fields.filter((field) => !validateField(field));
+    const project = form.elements.project_id;
+    if (project.value && form.dataset.projectCompatible === "false") {
+      setFieldError(
+        project,
+        "Não foi possível confirmar o tracker Demanda para este projeto.",
+      );
+      invalid.push(project);
+    }
+    if (!invalid.length) return true;
+    const invalidStep = steps.findIndex((step) => step.contains(invalid[0]));
+    if (invalidStep >= 0) setStep(invalidStep);
+    document.querySelector("#action-missing").textContent =
+      `Há ${invalid.length} campo(s) que precisam de revisão.`;
+    invalid[0].focus();
+    return false;
+  }
+
+  function nextStep() {
+    if (currentStep >= lastStep || !validateCurrentStep()) return;
+    setStep(currentStep + 1);
+  }
+
+  function previousStep() {
+    if (currentStep <= 0) return;
+    setStep(currentStep - 1);
+  }
+
+  function serializeForm() {
+    const values = {};
+    new FormData(form).forEach((value, key) => {
+      if (typeof value === "string") values[key] = value;
+    });
+    return { values, currentStep, savedAt: new Date().toISOString() };
+  }
+
+  function restoreValues(record) {
+    if (!record?.values) return;
+    Object.entries(record.values).forEach(([name, value]) => {
+      const field = form.elements[name];
+      if (field && field.type !== "file" && name !== "tracker_id") {
+        field.value = value;
+      }
+    });
+    currentStep = clampStep(Number(record.currentStep) || 0);
+  }
+
+  function autosave() {
+    sessionStorage.setItem(AUTOSAVE_KEY, JSON.stringify(serializeForm()));
+  }
+
+  function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = window.setTimeout(autosave, 400);
+  }
+
+  async function saveDraft() {
+    const draft = serializeForm();
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    sessionStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
+    try {
+      const response = await fetch("/api/demand-drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ ...draft, draftId: form.dataset.draftId || null }),
+      });
+      if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+        throw new Error("draft-unavailable");
+      }
+      const result = await response.json();
+      form.dataset.draftId = result.draft_id;
+      form.querySelector('[name="draft_id"]').value = result.draft_id;
+      dirty = false;
+      document.querySelector("#action-missing").textContent =
+        "Rascunho salvo no GovFlow. Arquivos devem ser selecionados novamente.";
+      return true;
+    } catch (_error) {
+      document.querySelector("#action-missing").textContent =
+        "Não foi possível salvar no GovFlow; a recuperação temporária foi mantida neste navegador.";
+      return false;
+    }
+  }
+
+  function restoreAutosave() {
+    if (form.dataset.hasServerData === "true") return;
+    try {
+      restoreValues(JSON.parse(sessionStorage.getItem(AUTOSAVE_KEY)));
+    } catch (_error) {
+      sessionStorage.removeItem(AUTOSAVE_KEY);
+    }
+  }
+
+  function handleFormInput(event) {
+    dirty = true;
+    validateField(event.target);
+    scheduleAutosave();
+    renderQualityAlerts();
+    renderCompleteness();
+    updateActions();
+  }
+
+  function updateCharacterCounter(field) {
+    const output = field.closest("label")?.querySelector("[data-count-output]");
+    if (output) output.textContent = `${field.value.length} caracteres`;
+  }
+
+  function qualityAlerts(step = currentStep, consolidated = false) {
     const alerts = [];
-    const description = form.elements.description.value.trim();
-    const objective = form.elements.objetivo.value.trim();
+    if ((consolidated || step === 1) && form.elements.description.value.trim().length < 40) {
+      alerts.push("Contexto insuficiente: descreva situação, pessoas afetadas e impacto.");
+    }
+    if ((consolidated || step === 2) && form.elements.objetivo.value.trim().length < 25) {
+      alerts.push("Objetivo muito curto: informe um resultado verificável.");
+    }
     const urgency = form.elements.urgencia.value;
-    const urgencyReason = form.elements.urgency_justification.value.trim();
-    if (description.length < 40) alerts.push("Contexto insuficiente: descreva situação, pessoas afetadas e impacto.");
-    if (objective.length < 25) alerts.push("Objetivo muito curto: informe um resultado verificável.");
-    if (["Alta", "Urgente"].includes(urgency) && urgencyReason.length < 20) alerts.push("Urgência elevada sem justificativa suficiente.");
-    if (!form.elements.evidence.value.trim()) alerts.push("Ausência de evidência ou referência.");
-    if (!form.elements.assigned_to_id.value) alerts.push("Responsável inicial não definido.");
-    const technicalTerms = /\b(api|java|python|banco de dados|microservi[cç]o|framework)\b/i;
-    if (technicalTerms.test(description)) alerts.push("O campo problema parece antecipar uma solução técnica; descreva primeiro a necessidade.");
+    if ((consolidated || step === 2) && ["Alta", "Urgente"].includes(urgency)
+      && form.elements.urgency_justification.value.trim().length < 20) {
+      alerts.push("Urgência elevada sem justificativa suficiente.");
+    }
+    if ((consolidated || step === 4) && !form.elements.evidence.value.trim()) {
+      alerts.push("Ausência de evidência ou referência.");
+    }
     return alerts;
   }
 
-  function renderQualityAlerts(target = document.querySelector("#quality-alerts")) {
+  function renderQualityAlerts(
+    target = document.querySelector("#quality-alerts"),
+    consolidated = false,
+  ) {
     if (!target) return;
-    const alerts = qualityAlerts();
+    const alerts = qualityAlerts(currentStep, consolidated);
     target.replaceChildren();
-    if (!alerts.length) {
-      const item = document.createElement("li");
-      item.className = "quality-ok";
-      item.textContent = "Registro consistente para revisão humana.";
-      target.append(item);
-      return;
-    }
     alerts.forEach((message) => {
       const item = document.createElement("li");
       item.className = "quality-warning";
@@ -173,101 +375,212 @@
   function renderCompleteness() {
     const target = document.querySelector("#wizard-completeness");
     if (!target) return;
-    const checks = [
-      [fieldValue("requester_area") !== "Não informado" && fieldValue("requester") !== "Não informado", "Origem completa", "Origem precisa de área e solicitante"],
-      [form.elements.description.value.trim().length >= 40, "Problema contextualizado", "Problema precisa de mais contexto"],
-      [form.elements.objetivo.value.trim().length >= 25, "Objetivo adequado", "Objetivo precisa explicar o resultado"],
-      [Boolean(form.elements.evidence.value.trim()), "Evidências informadas", "Evidências opcionais não informadas"],
+    const checksByStep = [
+      [
+        [fieldValue("requester_area") !== "Não informado", "Área informada", "Informe a área solicitante"],
+        [fieldValue("sistema") !== "Não informado", "Sistema informado", "Informe o sistema ou produto"],
+        [fieldValue("requester") !== "Não informado", "Solicitante informado", "Selecione o solicitante"],
+        [form.dataset.projectCompatible === "true", "Projeto habilitado", "Selecione um projeto habilitado"],
+      ],
+      [
+        [fieldValue("title").length >= 12, "Título objetivo", "Informe um título mais específico"],
+        [form.elements.description.value.trim().length >= 40, "Problema contextualizado", "Problema precisa de mais contexto"],
+      ],
+      [
+        [form.elements.objetivo.value.trim().length >= 25, "Objetivo adequado", "Objetivo precisa explicar o resultado"],
+        [Boolean(form.elements.benefit_type.value), "Benefício classificado", "Classifique o benefício"],
+      ],
+      [
+        [Boolean(form.elements.priority_id.value), "Prioridade informada", "Prioridade padrão será aplicada"],
+        [Boolean(form.elements.technical_context.value.trim()), "Contexto técnico informado", "Contexto técnico opcional não informado"],
+      ],
+      [
+        [Boolean(form.elements.evidence.value.trim()), "Evidências informadas", "Evidências opcionais não informadas"],
+      ],
     ];
-    target.replaceChildren(...checks.map(([ok, yes, no]) => { const li=document.createElement("li"); li.className=ok?"quality-ok":"quality-warning"; li.textContent=ok?yes:no; return li; }));
+    const checks = currentStep === lastStep
+      ? checksByStep.flat()
+      : checksByStep[currentStep] || [];
+    target.replaceChildren(...checks.map(([ok, yes, no]) => {
+      const item = document.createElement("li");
+      item.className = ok ? "quality-ok" : "quality-warning";
+      item.textContent = ok ? yes : no;
+      return item;
+    }));
     const complete = checks.filter(([ok]) => ok).length;
-    const summary = document.querySelector("#completion-summary");
-    if (summary) summary.textContent = `${complete} de ${checks.length} critérios atendidos`;
-    const missing = document.querySelector("#action-missing");
-    if (missing) missing.textContent = complete === checks.length ? "Etapa consistente para avançar" : `${checks.length - complete} ponto(s) merecem atenção`;
+    document.querySelector("#completion-summary").textContent =
+      `${complete} de ${checks.length} critérios desta etapa atendidos`;
   }
 
-  function validateCurrentStep() {
-    const requiredFields = steps[currentStep].querySelectorAll("[required]");
-    for (const field of requiredFields) {
-      if (!field.checkValidity()) {
-        field.focus();
-        field.reportValidity();
-        return false;
-      }
-    }
-    return true;
+  function openLeaveDialog(url) {
+    pendingNavigation = url;
+    document.querySelector("#wizard-leave-dialog")?.showModal();
   }
 
-  function nextStep() {
-    if (currentStep >= lastStep || !validateCurrentStep()) {
-      return;
-    }
-    setStep(currentStep + 1);
+  function configureNavigationGuard() {
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest("a[href]");
+      if (!link || !dirty || link.target === "_blank") return;
+      event.preventDefault();
+      openLeaveDialog(link.href);
+    });
+    window.addEventListener("beforeunload", (event) => {
+      if (!dirty || submitting) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+    document.querySelector("[data-stay]")?.addEventListener("click", () => {
+      document.querySelector("#wizard-leave-dialog")?.close();
+    });
+    document.querySelector("[data-save-and-leave]")?.addEventListener("click", async () => {
+      if (await saveDraft()) window.location.assign(pendingNavigation);
+    });
+    document.querySelector("[data-leave]")?.addEventListener("click", () => {
+      dirty = false;
+      window.location.assign(pendingNavigation);
+    });
   }
 
-  function previousStep() {
-    if (currentStep <= 0) {
-      return;
-    }
-    setStep(currentStep - 1);
+  function configureDialogs() {
+    const help = document.querySelector("#wizard-help-dialog");
+    const examples = document.querySelector("#wizard-example-dialog");
+    const openDialog = (dialog) => {
+      if (typeof dialog?.showModal === "function") dialog.showModal();
+      else dialog?.setAttribute("open", "");
+    };
+    const closeDialog = (dialog) => {
+      if (typeof dialog?.close === "function") dialog.close();
+      else dialog?.removeAttribute("open");
+    };
+    document.querySelectorAll("[data-wizard-help-open]").forEach((button) => {
+      button.addEventListener("click", () => openDialog(help));
+    });
+    document.querySelector("[data-help-close]")?.addEventListener(
+      "click",
+      () => closeDialog(help),
+    );
+    document.querySelector("[data-example-open]")?.addEventListener(
+      "click",
+      () => openDialog(examples),
+    );
+    document.querySelector("[data-fill-example]")?.addEventListener(
+      "click",
+      () => openDialog(examples),
+    );
+    document.querySelector("[data-example-close]")?.addEventListener(
+      "click",
+      () => closeDialog(examples),
+    );
   }
 
-  function updateCharacterCounter(event) {
-    const output = event.target.parentElement.querySelector("[data-count-output]");
-    if (output) {
-      output.textContent = `${event.target.value.length} caracteres`;
+  function configureCoach() {
+    const coach = document.querySelector(".wizard-coach");
+    if (!coach) return;
+    const content = [
+      ["Origem", "Identifique a área, a pessoa e o produto relacionados à necessidade.", "Superintendência de Licenciamento · Ana Souza · SGLA."],
+      ["Problema", "Descreva fatos, pessoas afetadas e impacto antes de sugerir tecnologia.", "A equipe consolida três planilhas diariamente, levando duas horas."],
+      ["Resultado esperado", "Expresse o resultado verificável que a área deseja alcançar.", "Reduzir de duas horas para vinte minutos a identificação de pendências."],
+      ["Impacto e contexto", "Informe apenas integrações, dados ou restrições conhecidos.", "O SGLA consome dados do módulo de fiscalização."],
+      ["Evidências", "Inclua referências verificáveis, sem dados sensíveis.", "Relatório mensal, protocolo 2026/001 e print anonimizado."],
+      ["Revisão", "Confira coerência, catálogos e alertas antes do registro.", "Problema factual, objetivo verificável e referência institucional."],
+    ];
+    function showCoach(stepNumber) {
+      const [title, purpose, example] = content[stepNumber - 1];
+      coach.querySelector("#coach-title").textContent = `Como preencher ${title}`;
+      coach.querySelector("#coach-purpose").textContent = purpose;
+      coach.querySelector("#coach-good").textContent = example;
+      document.querySelector("#example-title").textContent = `Exemplo — ${title}`;
+      const exampleContent = document.querySelector("#example-content");
+      exampleContent.replaceChildren();
+      const paragraph = document.createElement("p");
+      paragraph.textContent = example;
+      exampleContent.append(paragraph);
     }
+    document.addEventListener("govflow:wizard-step", (event) => showCoach(event.detail));
+    showCoach(currentStep + 1);
   }
 
   nextButton.addEventListener("click", nextStep);
   previousButton.addEventListener("click", previousStep);
+  startButton.addEventListener("click", () => setStep(0));
+  form.querySelector("[data-save-draft]")?.addEventListener("click", saveDraft);
+  form.addEventListener("input", handleFormInput);
+  form.addEventListener("change", handleFormInput);
   form.addEventListener("submit", (event) => {
-    if (currentStep !== lastStep) {
+    if (currentStep !== lastStep || !validateAllSteps()) {
       event.preventDefault();
-      nextStep();
+      if (currentStep !== lastStep) nextStep();
+      return;
     }
+    submitting = true;
+    dirty = false;
   });
   form.querySelectorAll("[data-count]").forEach((field) => {
-    field.addEventListener("input", updateCharacterCounter);
-    updateCharacterCounter({ target: field });
+    field.addEventListener("input", () => updateCharacterCounter(field));
+    updateCharacterCounter(field);
   });
-  form.addEventListener("input", () => { renderQualityAlerts(); renderCompleteness(); });
-  form.addEventListener("change", () => { renderQualityAlerts(); renderCompleteness(); });
 
+  restoreAutosave();
+  configureDialogs();
+  configureCoach();
+  configureNavigationGuard();
   renderCompleteness();
   setStep(currentStep);
 })();
 
 (() => {
   const areaInput = document.querySelector("[data-area-input]");
-  const systemInput = document.querySelector("[data-system-input]");
-  const areaCatalog = document.querySelector("#area-catalog");
   const systemCatalog = document.querySelector("#system-catalog");
-  if (!areaInput || !systemInput || !areaCatalog || !systemCatalog) return;
-  const systems = [...systemCatalog.querySelectorAll("option")].map((option) => ({
+  const areaCatalog = document.querySelector("#area-catalog");
+  if (!areaInput || !systemCatalog || !areaCatalog) return;
+  const systems = [...systemCatalog.options].map((option) => ({
     value: option.value,
     area: option.dataset.area,
   }));
   function filterSystems() {
-    const selectedArea = [...areaCatalog.querySelectorAll("option")].find(
+    const selectedArea = [...areaCatalog.options].find(
       (option) => option.value === areaInput.value,
     )?.dataset.id;
-    const visible = selectedArea ? systems.filter((item) => item.area === selectedArea) : systems;
-    systemCatalog.replaceChildren(
-      ...visible.map((item) => {
-        const option = document.createElement("option");
-        option.value = item.value;
-        option.dataset.area = item.area;
-        return option;
-      }),
-    );
-    if (selectedArea && !visible.some((item) => item.value === systemInput.value)) {
-      systemInput.value = "";
-    }
+    const related = selectedArea
+      ? systems.filter((item) => item.area === selectedArea)
+      : [];
+    const remaining = selectedArea
+      ? systems.filter((item) => item.area !== selectedArea)
+      : systems;
+    const visible = [...related, ...remaining];
+    systemCatalog.replaceChildren(...visible.map((item) => {
+      const option = document.createElement("option");
+      option.value = item.value;
+      option.dataset.area = item.area;
+      return option;
+    }));
   }
-  areaInput.addEventListener("input", filterSystems);
   areaInput.addEventListener("change", filterSystems);
+})();
+
+(() => {
+  const search = document.querySelector("#project-search");
+  const project = document.querySelector("#project-id");
+  if (!search || !project) return;
+  const options = [...project.options].slice(1).map((option) => ({
+    value: option.value,
+    label: option.textContent,
+  }));
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLocaleLowerCase("pt-BR");
+    const selected = project.value;
+    const matches = options.filter(
+      (option) => option.label.toLocaleLowerCase("pt-BR").includes(query),
+    );
+    project.replaceChildren(new Option("Selecione um projeto", ""));
+    matches.forEach((option) => {
+      project.add(new Option(option.label, option.value, false, option.value === selected));
+    });
+    if (selected && !matches.some((option) => option.value === selected)) {
+      const current = options.find((option) => option.value === selected);
+      if (current) project.add(new Option(current.label, current.value, false, true));
+    }
+  });
 })();
 
 (() => {
@@ -279,147 +592,102 @@
   const version = document.querySelector("#version-id");
   const loading = document.querySelector("#project-options-loading");
   const warnings = document.querySelector("#project-options-warnings");
+  const compatibility = document.querySelector("#project-compatibility");
+  const form = document.querySelector("#demand-wizard");
+  if (!project || !tracker || !priority || !assignee) return;
 
-  if (!project || !tracker || !priority || !assignee) {
-    return;
+  function setLoading(active) {
+    loading.hidden = !active;
+    [priority, assignee].forEach((field) => { field.disabled = active; });
   }
 
-  function setLoading(isLoading) {
-    loading.hidden = !isLoading;
-    [tracker, priority, assignee].forEach((field) => {
-      field.disabled = isLoading;
-    });
-  }
-
-  function showWarnings(messages, isError = false) {
+  function showBlocker(message = "") {
     warnings.replaceChildren();
-    if (!messages.length) {
-      return;
-    }
-    const list = document.createElement("ul");
-    list.className = isError ? "error" : "alert";
-    messages.forEach((message) => {
-      const item = document.createElement("li");
-      item.textContent = message;
-      list.append(item);
-    });
-    warnings.append(list);
+    if (!message) return;
+    const output = document.createElement("p");
+    output.className = "error";
+    output.textContent = message;
+    warnings.append(output);
   }
 
   function replaceOptions(select, options, selectedValue, placeholder, preferredId) {
     const validIds = new Set(options.map((option) => String(option.id)));
     const nextValue = validIds.has(selectedValue) ? selectedValue : String(preferredId || "");
     select.replaceChildren();
-    if (placeholder) {
-      const empty = new Option(placeholder, "");
-      empty.selected = !nextValue;
-      select.add(empty);
-    }
+    if (placeholder) select.add(new Option(placeholder, "", false, !nextValue));
     options.forEach((option) => {
-      const element = new Option(option.name, String(option.id));
-      element.selected = String(option.id) === nextValue;
-      select.add(element);
+      const selected = String(option.id) === nextValue;
+      select.add(new Option(option.name, String(option.id), false, selected));
     });
   }
 
   function updateProjectOptions(options) {
-    const selectedTracker = tracker.value;
-    const selectedPriority = priority.value;
-    const selectedAssignee = assignee.value;
-    const demandTracker = options.trackers.find((item) => item.name === "Demanda");
-    const defaultPriority = options.priorities.find((item) => item.is_default);
-    replaceOptions(
-      tracker,
-      options.trackers,
-      selectedTracker,
-      "Nenhum tracker disponível",
-      demandTracker?.id || options.trackers[0]?.id,
+    const trackers = Array.isArray(options.trackers) ? options.trackers : [];
+    const demandTracker = trackers.find(
+      (item) => String(item?.name || "")
+        .normalize("NFKC")
+        .trim()
+        .toLocaleLowerCase("pt-BR") === "demanda",
     );
-    replaceOptions(priority, options.priorities, selectedPriority, "Padrão", defaultPriority?.id);
-    replaceOptions(assignee, options.assignees, selectedAssignee, "Não atribuído");
+    const trackersConfirmed =
+      options.compatibility?.trackers_confirmed === true
+      || options.compatibility?.trackers_confirmed === "true";
+    const defaultPriority = options.priorities.find((item) => item.is_default);
+    replaceOptions(priority, options.priorities, priority.value, "Padrão", defaultPriority?.id);
+    replaceOptions(assignee, options.assignees, assignee.value, "Não atribuído");
     replaceOptions(category, options.categories || [], category.value, "Não informada");
     replaceOptions(version, options.versions || [], version.value, "Não informada");
-    showWarnings(options.warnings || []);
+    if (!demandTracker) {
+      tracker.value = "";
+      form.dataset.projectCompatible = "false";
+      compatibility.textContent =
+        "Este projeto não está habilitado para receber novas demandas PDS 2.0.";
+      showBlocker(
+        "O projeto não disponibiliza o tipo “Demanda”. Selecione outro projeto para continuar.",
+      );
+      tracker.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    if (demandTracker) tracker.value = String(demandTracker.id);
+    form.dataset.projectCompatible = trackersConfirmed
+      ? "true"
+      : "indeterminate";
+    compatibility.textContent = trackersConfirmed
+      ? "Este projeto está habilitado para demandas PDS 2.0."
+      : "A compatibilidade será confirmada pelo Redmine ao registrar a demanda.";
+    showBlocker();
+    tracker.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   async function loadProjectOptions() {
     const projectId = project.value;
+    form.dataset.projectCompatible = "false";
     if (!projectId) {
+      tracker.value = "";
+      compatibility.textContent = "Selecione um projeto para confirmar as opções aplicáveis.";
+      showBlocker();
       return;
     }
     setLoading(true);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/demand-options`, {
-        headers: { Accept: "application/json" },
-      });
-      if (!response.ok) {
-        throw new Error("project-options-unavailable");
-      }
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/demand-options`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!response.ok) throw new Error("project-options-unavailable");
       updateProjectOptions(await response.json());
     } catch (_error) {
-      showWarnings(
-        ["Não foi possível atualizar as opções do projeto. As opções atuais foram mantidas."],
-        true,
+      tracker.value = "";
+      compatibility.textContent = "Não foi possível confirmar a compatibilidade deste projeto.";
+      showBlocker(
+        "Não foi possível validar o projeto no Redmine. Tente novamente antes de continuar.",
       );
+      tracker.dispatchEvent(new Event("input", { bubbles: true }));
     } finally {
       setLoading(false);
     }
   }
 
   project.addEventListener("change", loadProjectOptions);
-})();
-
-(() => {
-  const form = document.querySelector("#demand-wizard");
-  const coach = document.querySelector(".wizard-coach");
-  if (!form || !coach) return;
-  const steps = [
-    { title:"Origem", summary:"Identifique quem solicita e o contexto institucional.", purpose:"Identifique a área, a pessoa e o produto relacionados à necessidade.", fill:["Área responsável pela solicitação","Pessoa disponível para esclarecimentos","Sistema e projeto relacionados"], good:"Superintendência de Licenciamento · Ana Souza · SGLA.", bad:"Siglas sem contexto, login técnico ou produto genérico.", impact:"A origem define interlocutores e direciona a triagem institucional." },
-    { title:"Problema", summary:"Explique fatos, impacto e situação existente.", purpose:"Descreva o que acontece hoje antes de sugerir qualquer tecnologia.", fill:["Fato observado e contexto","Pessoas afetadas","Consequência e frequência"], good:"A equipe consolida três planilhas diariamente, levando duas horas e gerando divergências.", bad:"Fazer sistema novo com API Java.", impact:"Uma boa descrição reduz retrabalho na análise e evita solução prematura." },
-    { title:"Objetivo e valor", summary:"Defina o resultado esperado e seu benefício.", purpose:"Expresse o resultado verificável que a área deseja alcançar.", fill:["Resultado esperado","Público beneficiado","Benefício, risco e urgência"], good:"Reduzir de duas horas para vinte minutos a identificação de pendências.", bad:"Modernizar tudo rapidamente.", impact:"Objetivo e valor sustentam priorização e futura avaliação do resultado." },
-    { title:"Contexto técnico", summary:"Registre restrições e catálogos do Redmine.", purpose:"Informe apenas integrações, dados ou restrições realmente conhecidos.", fill:["Contexto técnico existente","Responsável e prioridade","Categoria e versão"], good:"O SGLA consome dados do módulo de fiscalização e possui informação restrita.", bad:"Definir arquitetura sem análise técnica.", impact:"O contexto prepara triagem e planejamento sem substituir decisões de Engenharia." },
-    { title:"Evidências", summary:"Inclua referências que sustentem a necessidade.", purpose:"Aponte registros que ajudem a compreender ou verificar o problema.", fill:["Links ou protocolos","Relatórios ou prints","Referência normativa"], good:"Relatório mensal, protocolo 2026/001 e print sem dados pessoais.", bad:"Senha, dado sensível ou documento não oficial.", impact:"Evidências aumentam clareza e reduzem ciclos de esclarecimento." },
-    { title:"Revisão", summary:"Confira a narrativa antes de enviar ao Redmine.", purpose:"Verifique coerência entre origem, problema, objetivo, contexto e evidências.", fill:["Campos obrigatórios","Alertas de qualidade","Responsáveis e catálogos"], good:"Problema factual, objetivo mensurável e referência verificável.", bad:"Enviar com alertas críticos sem revisar.", impact:"A revisão evita registros incompletos; a decisão continua humana." },
-  ];
-  const fieldHelp = {
-    title:["Título da demanda","Sintetize a necessidade em linguagem de negócio.","Dificuldade para acompanhar licenças pendentes.","Fazer sistema novo."],
-    problem:["Problema atual","Descreva fatos, contexto, impacto, consequência e restrição.","A consolidação manual gera atraso e divergências.","Criar uma API em Java."],
-    affected:["Quem é afetado","Nomeie áreas, perfis ou públicos diretamente impactados.","Analistas de licenciamento e gestores regionais.","Todos."],
-    situation:["Situação existente","Explique como o trabalho acontece hoje.","Dados são copiados de três planilhas diariamente.","Processo ruim."],
-    objective:["Objetivo da demanda","Descreva o resultado, não a implementação.","Reduzir o tempo para localizar pendências.","Desenvolver microsserviço."],
-    evidence:["Evidências","Informe referências existentes e verificáveis.","Relatório mensal e protocolo institucional.","Documento sem origem."],
-  };
-  function showStep(number) {
-    const item=steps[number-1]; if(!item)return;
-    document.querySelector("#journey-current-title").textContent=item.title;
-    document.querySelector("#journey-current-summary").textContent=item.summary;
-    coach.querySelector("#coach-title").textContent=`Como preencher ${item.title}`;
-    coach.querySelector("#coach-purpose").textContent=item.purpose;
-    coach.querySelector("#coach-checklist").replaceChildren(...item.fill.map(text=>{const li=document.createElement("li");li.textContent=text;return li}));
-    coach.querySelector("#coach-good").textContent=item.good;
-    coach.querySelector("#coach-bad").textContent=item.bad;
-    coach.querySelector("#coach-impact").textContent=item.impact;
-  }
-  document.addEventListener("govflow:wizard-step", event => showStep(event.detail));
-  form.querySelectorAll("[data-help-key]").forEach(field => field.addEventListener("focusin", () => {
-    const item=fieldHelp[field.dataset.helpKey]; if(!item)return;
-    coach.querySelector("#coach-title").textContent=item[0];
-    coach.querySelector("#coach-purpose").textContent=item[1];
-    coach.querySelector("#coach-good").textContent=item[2];
-    coach.querySelector("#coach-bad").textContent=item[3];
-  }));
-  document.querySelector("[data-detailed-help]")?.addEventListener("click",()=>document.querySelector("[data-help-open]")?.click());
-  document.querySelector("[data-review-step]")?.addEventListener("click",()=>coach.scrollIntoView({behavior:"smooth",block:"start"}));
-  document.querySelector("[data-fill-example]")?.addEventListener("click",()=>{
-    form.elements.title.value="Dificuldade para acompanhar licenças pendentes";
-    form.elements.description.value="A equipe consolida manualmente três planilhas para identificar processos de licenciamento pendentes. A atividade ocorre diariamente, consome cerca de duas horas e pode gerar divergências no acompanhamento gerencial.";
-    form.elements.affected_people.value="Analistas de licenciamento e gestores regionais";
-    form.elements.current_situation.value="Os dados são copiados de fontes diferentes e conferidos manualmente.";
-    form.dispatchEvent(new Event("input",{bubbles:true}));
-  });
-  document.querySelector("[data-save-draft]")?.addEventListener("click",()=>{
-    const draft={};new FormData(form).forEach((value,key)=>{draft[key]=value});
-    localStorage.setItem("govflow-demand-draft",JSON.stringify(draft));
-    document.querySelector("#action-missing").textContent="Rascunho salvo neste navegador";
-  });
+  if (project.value) loadProjectOptions();
 })();

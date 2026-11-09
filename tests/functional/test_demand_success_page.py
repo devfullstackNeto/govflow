@@ -24,6 +24,13 @@ class Reader:
     def custom_fields(self):
         return []
 
+    def project_details(self, project_id):
+        return SimpleNamespace(
+            id=project_id,
+            trackers=self.trackers(),
+            issue_custom_fields=[],
+        )
+
 
 class Writer:
     def execute(self, _demand):
@@ -55,6 +62,8 @@ def test_success_page_shows_summary_and_navigation(monkeypatch) -> None:
     assert "http://redmine/issues/77" in response.text
     assert "Registrar nova demanda" in response.text
     assert "## Necessidade" in response.text
+    assert 'sessionStorage.removeItem("govflow-demand-autosave-v1")' in response.text
+    assert 'localStorage.removeItem("govflow-demand-draft")' in response.text
 
 
 def test_writer_failure_returns_sanitized_error_page(monkeypatch) -> None:
@@ -81,5 +90,6 @@ def test_writer_failure_returns_sanitized_error_page(monkeypatch) -> None:
     assert "Não foi possível conectar ao Redmine" in response.text
     assert 'value="TI"' in response.text
     assert 'value="1" selected' in response.text
-    assert "Demanda</option>" in response.text
+    assert 'id="tracker-id" name="tracker_id" type="hidden" value="3"' in response.text
+    assert '<span class="badge">Demanda</span>' in response.text
     assert "api-key" not in response.text.lower()

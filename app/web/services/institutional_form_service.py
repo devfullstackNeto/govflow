@@ -1,5 +1,6 @@
 """Formulários declarativos das decisões do ciclo institucional."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,8 +63,20 @@ class InstitutionalFormService:
             for field in form.fields
             if field.required and not normalized.get(field.key)
         }
+        for field in form.fields:
+            value = normalized.get(field.key)
+            if value and field.options and value not in field.options:
+                errors[field.key] = f"{field.label} contém uma opção inválida."
         if action == "homologate_with_reservation" and not normalized.get("reservations"):
             errors["reservations"] = "Informe as ressalvas da homologação."
+        expected_decisions = {
+            "technical_validate": {"Aprovar validação", "Aprovar com ressalva"},
+            "homologate": {"Homologada"},
+            "homologate_with_reservation": {"Homologada com ressalvas"},
+        }
+        expected = expected_decisions.get(action)
+        if expected and normalized.get("decision") not in expected:
+            errors["decision"] = "A decisão informada não corresponde à ação selecionada."
         if errors:
             raise InstitutionalFormValidationError(errors)
 
@@ -81,6 +94,37 @@ class InstitutionalFormService:
             if field_id:
                 custom_fields.append({"id": int(field_id), "value": value})
         return InstitutionalRecord("\n".join(lines), custom_fields, form.document)
+
+    def prefill(self, action: str, issue: object | None) -> dict[str, str]:
+        """Reaproveita dados oficiais já presentes na issue e em seus journals."""
+
+        form = self._forms.get(action)
+        if form is None or issue is None:
+            return {}
+        recorded: dict[str, str] = {}
+        for field in self._value(issue, "custom_fields") or []:
+            name = str(self._value(field, "name") or "").casefold()
+            value = self._display(self._value(field, "value"))
+            if name and value:
+                recorded[name] = value
+        for journal in self._value(issue, "journals") or []:
+            notes = str(self._value(journal, "notes") or "")
+            for match in re.finditer(
+                r"\*\*(?P<label>[^*:\n]+):\*\*\s*(?P<value>.*?)(?=\n\*\*|\Z)",
+                notes,
+                re.DOTALL,
+            ):
+                value = match.group("value").strip()
+                if value:
+                    recorded[match.group("label").strip().casefold()] = value
+        result = {}
+        for field in form.fields:
+            for source in (field.custom_field, field.label):
+                value = recorded.get(str(source or "").casefold())
+                if value:
+                    result[field.key] = value
+                    break
+        return result
 
     @staticmethod
     def _load(path: Path) -> dict[str, InstitutionalForm]:
@@ -112,3 +156,11 @@ class InstitutionalFormService:
     @staticmethod
     def _value(item: object, name: str) -> object | None:
         return item.get(name) if isinstance(item, dict) else getattr(item, name, None)
+
+    @staticmethod
+    def _display(value: object | None) -> str:
+        if value in (None, "", [], {}):
+            return ""
+        if isinstance(value, list):
+            return ", ".join(str(item) for item in value if item not in (None, ""))
+        return str(value)

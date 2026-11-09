@@ -24,7 +24,8 @@ def test_demandante_navigation_is_focused_on_work(monkeypatch) -> None:
     response = _client_for("Demandante", monkeypatch).get("/my-work")
 
     assert response.status_code == 200
-    assert "Minhas Demandas" in response.text
+    assert ">Demandas<" in response.text
+    assert "Minhas Demandas" not in response.text
     assert 'href="/demands/new"' in response.text
     assert 'href="/projects"' not in response.text
     assert 'href="/governance/gates"' not in response.text
@@ -97,6 +98,6 @@ def test_role_simulator_is_hidden_outside_demo_mode(monkeypatch) -> None:
 
     response = TestClient(app).get("/my-work")
 
-    assert response.status_code == 200
+    assert response.status_code == 403
     assert "Visualizar como" not in response.text
     assert 'action="/demo/role"' not in response.text

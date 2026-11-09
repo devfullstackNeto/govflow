@@ -24,13 +24,22 @@ class Reader:
     def custom_fields(self):
         return []
 
+    def project_details(self, project_id):
+        return SimpleNamespace(
+            id=project_id,
+            trackers=self.trackers(),
+            issue_custom_fields=[],
+        )
+
 
 class Writer:
     def __init__(self) -> None:
         self.called = False
+        self.demand = None
 
     def execute(self, _demand):
         self.called = True
+        self.demand = _demand
         return CreatedIssue(id=1)
 
 
@@ -76,6 +85,16 @@ def test_valid_validation_calls_use_case(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert writer.called is True
+
+
+def test_problem_frequency_is_registered_in_structured_description(monkeypatch) -> None:
+    writer = Writer()
+    monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
+
+    response = _create(problem_frequency="Diária")
+
+    assert response.status_code == 200
+    assert "Frequência do problema: Diária" in writer.demand.description
 
 
 def test_catalogue_failure_does_not_call_use_case(monkeypatch) -> None:

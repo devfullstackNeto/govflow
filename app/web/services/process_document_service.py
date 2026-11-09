@@ -135,6 +135,30 @@ class ProcessDocumentService:
             8,
             "Homologação",
         ),
+        DocumentDefinition(
+            "deployment-record",
+            "Registro de Implantação e Monitoramento",
+            "Registro-Implantacao",
+            "Implantação",
+            9,
+            "Registro de Implantação",
+        ),
+        DocumentDefinition(
+            "receipt-opinion",
+            "Parecer de Recebimento",
+            "Parecer-Recebimento",
+            "Recebimento",
+            10,
+            "Preparação do Recebimento",
+        ),
+        DocumentDefinition(
+            "closure-term",
+            "Termo de Encerramento",
+            "Termo-Encerramento",
+            "Encerramento",
+            11,
+            "Encerramento Institucional",
+        ),
     )
     STATUS_ORDER: ClassVar[dict[str, int]] = {
         "Nova": 0,
@@ -160,6 +184,9 @@ class ProcessDocumentService:
         "technical-delivery": "send_to_validation",
         "technical-validation-opinion": "technical_validate",
         "homologation-term": "homologate",
+        "deployment-record": "deploy",
+        "receipt-opinion": "send_to_receipt",
+        "closure-term": "record_receipt",
     }
 
     def catalog(self, issue: object, *, legacy: bool = False) -> tuple[ProcessDocumentView, ...]:

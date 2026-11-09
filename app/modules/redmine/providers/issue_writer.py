@@ -28,13 +28,20 @@ class IssueWriter:
         base_url: str,
         api_key: str | None,
         client: httpx.Client | None = None,
+        acting_login: str | None = None,
     ) -> None:
         headers = {"X-Redmine-API-Key": api_key} if api_key else {}
-        self._client = client or httpx.Client(
-            base_url=base_url.rstrip("/"),
-            headers=headers,
-            timeout=10,
-        )
+        if acting_login:
+            headers["X-Redmine-Switch-User"] = acting_login
+        if client is not None:
+            client.headers.update(headers)
+            self._client = client
+        else:
+            self._client = httpx.Client(
+                base_url=base_url.rstrip("/"),
+                headers=headers,
+                timeout=10,
+            )
 
     def create(self, issue: dict[str, object]) -> CreatedIssue:
         try:
@@ -107,6 +114,7 @@ class IssueWriter:
         *,
         content_type: str = "application/pdf",
         notes: str,
+        description: str | None = None,
     ) -> AttachmentUploadResult:
         """Envia arquivo e o associa à issue usando o mecanismo nativo Redmine."""
 
@@ -137,19 +145,14 @@ class IssueWriter:
             )
             self._log_update_failure(failure)
             raise failure from error
-        self.update(
-            issue_id,
-            {
-                "uploads": [
-                    {
-                        "token": token,
-                        "filename": filename,
-                        "content_type": content_type,
-                    }
-                ],
-                "notes": notes,
-            },
-        )
+        upload_reference = {
+            "token": token,
+            "filename": filename,
+            "content_type": content_type,
+        }
+        if description:
+            upload_reference["description"] = description
+        self.update(issue_id, {"uploads": [upload_reference], "notes": notes})
         return AttachmentUploadResult(token, filename, content_type, len(content))
 
     @staticmethod
@@ -211,6 +214,20 @@ class IssueWriter:
     @staticmethod
     def _error_details(status_code: int, errors: list[str]) -> tuple[str, str]:
         errors_text = " ".join(errors).lower()
+        if "tracker" in errors_text or "tipo" in errors_text and "lista" in errors_text:
+            return (
+                "tracker",
+                "O tracker Demanda não está habilitado para o projeto selecionado.",
+            )
+        if any(term in errors_text for term in ("assigned", "assignee", "responsável")):
+            return (
+                "assignee",
+                "O responsável selecionado não é válido ou não pertence ao projeto.",
+            )
+        if "priority" in errors_text or "prioridade" in errors_text:
+            return "priority", "A prioridade selecionada não é válida no Redmine."
+        if "project" in errors_text or "projeto" in errors_text:
+            return "project", "O projeto selecionado não aceita a criação desta demanda."
         if "custom field" in errors_text or "campo personalizado" in errors_text:
             return (
                 "custom_field",

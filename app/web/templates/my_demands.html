@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/demands.css?v=20260921-transverse">{% endblock %}
+{% block breadcrumb %}Minhas Demandas{% endblock %}
+{% block content %}
+<header class="demands-header page-header">
+  <div><p class="eyebrow">Visão pessoal</p><h1>Minhas Demandas</h1><p>Demandas PDS criadas por você ou atualmente sob sua responsabilidade no Redmine.</p></div>
+  {% if role_experience.can_create_demand %}<a class="button" href="/demands/new">Nova Demanda</a>{% endif %}
+</header>
+{% if center.error %}<section class="empty demand-unavailable" role="alert"><h2>Dados indisponíveis</h2><p>{{ center.error }}</p></section>{% endif %}
+{% if not center.error %}
+<div class="demand-results-heading"><p class="demand-count"><strong>{{ center.total_count }}</strong> demanda(s) pessoal(is).</p></div>
+{% if center.issues %}<div class="table-scroll demand-table" tabindex="0" aria-label="Minhas demandas"><table>
+  <thead><tr><th>Demanda</th><th>Projeto</th><th>Etapa e prioridade</th><th>Responsabilidade</th><th>Próxima ação</th><th>Atualização</th><th><span class="sr-only">Ações</span></th></tr></thead>
+  <tbody>{% for issue in center.issues %}<tr>
+    <td class="demand-main-cell"><a class="issue-id" href="/demands/{{ issue.id }}">#{{ issue.id }}</a><a class="demand-title" href="/demands/{{ issue.id }}">{{ issue.subject }}</a><span class="badge">{{ issue.classification }}</span></td>
+    <td>{{ issue.project }}<small class="cell-secondary">{{ issue.area }}</small><small class="cell-secondary">Criada por {{ issue.author }}</small></td>
+    <td><strong>{{ issue.macro_stage or issue.status }}</strong>{% if issue.operational_state %}<small class="cell-secondary">Estado operacional</small>{% endif %}<span class="badge demand-status-badge" data-status="{{ issue.status }}">{{ issue.status }}</span><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>
+    <td><strong>{{ issue.assignee }}</strong><small class="cell-secondary">Responsável atual</small>{% if issue.expected_owner %}<small class="cell-secondary">Próximo papel: {{ issue.expected_owner }}</small>{% endif %}</td>
+    <td><strong class="next-action-copy">{{ issue.next_action or 'Acompanhar demanda' }}</strong></td>
+    <td>{{ issue.updated_at }}</td>
+    <td><a class="button button-secondary" href="/demands/{{ issue.id }}">Abrir</a></td>
+  </tr>{% endfor %}</tbody>
+</table></div>{% else %}<section class="empty"><h2>Nenhuma demanda pessoal encontrada</h2><p>Não há demanda PDS criada por você ou atribuída a você nos dados atuais.</p>{% if role_experience.can_create_demand %}<a class="button" href="/demands/new">Nova Demanda</a>{% endif %}</section>{% endif %}
+{% endif %}
+{% endblock %}

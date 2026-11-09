@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Central de Notificações · GovFlow{% endblock %}
+{% block breadcrumb %}Central de Notificações{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/notifications.css">{% endblock %}
+{% block content %}
+<header class="page-header notification-heading"><div><p class="eyebrow">Eventos confirmados no Redmine</p><h1>Central de Notificações</h1><p>Decisões, pendências e prazos vinculados às demandas que você acompanha.</p></div><div class="notification-heading-actions"><span class="badge">{{ unread_count }} não lida(s)</span>{% if unread_count %}<form method="post" action="/notifications/read-all"><button class="button button-secondary" type="submit">Marcar todas como lidas</button></form>{% endif %}</div></header>
+<form class="card notification-filters" method="get" action="/notifications" aria-label="Filtrar notificações">
+  <label>Exibir<select name="view"><option value="unread"{% if filters.view != 'all' %} selected{% endif %}>Não lidas</option><option value="all"{% if filters.view == 'all' %} selected{% endif %}>Todas</option></select></label>
+  <label>Tipo<select name="kind"><option value="">Todos</option>{% for value in notification_kinds %}<option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ value.replace('_', ' ').title() }}</option>{% endfor %}</select></label>
+  <label>Projeto<select name="project_id"><option value="">Todos</option>{% for identifier, name in notification_projects %}<option value="{{ identifier }}"{% if filters.project_id == identifier %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Prioridade<select name="severity"><option value="">Todas</option><option value="normal"{% if filters.severity == 'normal' %} selected{% endif %}>Normal</option><option value="high"{% if filters.severity == 'high' %} selected{% endif %}>Alta</option></select></label>
+  <label>Período<select name="period"><option value="">Todo o histórico disponível</option>{% for days in [7, 30, 90] %}<option value="{{ days }}"{% if filters.period == days %} selected{% endif %}>Últimos {{ days }} dias</option>{% endfor %}</select></label>
+  <button class="button" type="submit">Aplicar filtros</button>
+</form>
+<section class="notification-results" aria-label="Notificações">
+  {% for item in notifications %}
+  <article class="card notification-result{% if not item.read_at and item.active %} is-unread{% endif %}">
+    <div class="notification-result-main"><div class="notification-result-meta"><span class="badge">{{ item.kind.replace('_', ' ').title() }}</span><span class="badge notification-severity-{{ item.severity }}">{{ 'Alta' if item.severity == 'high' else 'Normal' }}</span><span>{{ item.project }} · #{{ item.issue_id }}</span><time datetime="{{ item.occurred_at }}" data-local-date>{{ item.occurred_at }}</time></div><h2>{{ item.title }}</h2><p>{{ item.message }}</p><small><strong>Ação sugerida:</strong> {{ item.suggested_action }} · <strong>Origem:</strong> {{ item.source }}</small></div>
+    <div class="notification-result-actions"><a class="button" href="/notifications/{{ item.id }}/open">Abrir demanda</a>{% if not item.active %}<span class="notification-read">Etapa anterior</span>{% elif not item.read_at %}<form method="post" action="/notifications/{{ item.id }}/read"><button type="submit" class="button button-secondary">Marcar como lida</button></form>{% else %}<span class="notification-read">Lida</span>{% endif %}</div>
+  </article>
+  {% else %}<div class="card interface-state"><strong>Nenhuma notificação neste filtro.</strong><p>As notificações surgem de eventos e prazos confirmados nas demandas do Redmine.</p></div>{% endfor %}
+</section>
+{% endblock %}

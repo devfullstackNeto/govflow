@@ -54,7 +54,10 @@ def _operations(requests: list[httpx.Request]) -> GovernedOperationsService:
     return GovernedOperationsService(workflow, writer)
 
 
-@pytest.mark.parametrize("operation", ["cancel", "block", "request_complement", "reject", "reopen"])
+@pytest.mark.parametrize(
+    "operation",
+    ["cancel", "block", "request_complement", "complement_demand", "reject", "reopen"],
+)
 def test_governed_operations_require_reason(operation: str) -> None:
     operations = _operations([])
     user = CurrentUser("Rui", DemoRole.ADMINISTRADOR)

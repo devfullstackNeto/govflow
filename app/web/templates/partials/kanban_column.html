@@ -1,0 +1,4 @@
+{% from "components/kanban_card.html" import kanban_card %}
+<div data-kanban-column-fragment data-column="{{ column.key }}" data-total="{{ center.total_count }}"{% if next_url %} data-next-url="{{ next_url }}"{% endif %}>
+  {% for card in kanban.cards %}{{ kanban_card(card) }}{% endfor %}
+</div>

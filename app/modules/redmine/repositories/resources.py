@@ -14,6 +14,7 @@ from app.modules.redmine.application.models import (
     Role,
     Tracker,
     User,
+    UserDetails,
 )
 from app.modules.redmine.client import RedmineClient
 
@@ -24,6 +25,9 @@ class UsersRepository:
 
     def list(self) -> list[User]:
         return self._client.get_users(User)
+
+    def get(self, user_id: int) -> UserDetails:
+        return self._client.get_user(user_id, UserDetails)
 
 
 class ProjectsRepository:
@@ -115,6 +119,7 @@ class IssuesRepository:
         tracker_id: int | str | None = None,
         priority_id: int | None = None,
         assigned_to_id: int | None = None,
+        author_id: int | None = None,
         subject: str | None = None,
         sort: str = "updated_on:desc",
     ) -> IssuePage:
@@ -127,6 +132,7 @@ class IssuesRepository:
             tracker_id=tracker_id,
             priority_id=priority_id,
             assigned_to_id=assigned_to_id,
+            author_id=author_id,
             subject=subject,
             sort=sort,
         )

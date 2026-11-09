@@ -16,12 +16,58 @@ MAIN_FLOW = (
     "Em Recebimento",
     "Encerrada",
 )
-EXCEPTIONAL_STATUSES = {"Em Correção", "Rejeitada", "Cancelada"}
+EXCEPTIONAL_STATUSES = {
+    "Em Complementação",
+    "Em Correção",
+    "Bloqueada",
+    "Suspensa",
+    "Rejeitada",
+    "Cancelada",
+}
+TRANSVERSE_STATUSES = {
+    "Em Complementação",
+    "Em Correção",
+    "Bloqueada",
+    "Suspensa",
+}
+TRANSVERSE_FALLBACKS = {
+    "Em Complementação": "Em Triagem",
+    "Em Correção": "Em Execução",
+    "Bloqueada": "Em Execução",
+    "Suspensa": "Em Análise",
+}
+
+NEXT_ACTION = {
+    "Nova": "Realizar triagem",
+    "Em Triagem": "Concluir triagem e iniciar análise",
+    "Em Análise": "Concluir análise e enviar para priorização",
+    "Em Complementação": "Responder à solicitação de complementação",
+    "Priorizada": "Autorizar planejamento",
+    "Planejada": "Iniciar execução",
+    "Em Execução": "Concluir execução e enviar para validação técnica",
+    "Em Validação Técnica": "Executar validação técnica",
+    "Em Homologação": "Executar homologação funcional",
+    "Pronta para Implantação": "Confirmar implantação",
+    "Implantada": "Enviar para recebimento",
+    "Em Recebimento": "Registrar recebimento",
+    "Encerrada": "Ciclo concluído; consultar histórico e evidências",
+    "Em Correção": "Tratar correções e devolver para validação",
+    "Bloqueada": "Registrar resolução do impedimento e retomar execução",
+    "Suspensa": "Registrar decisão e retomar demanda na etapa de origem",
+    "Rejeitada": "Consultar justificativa e histórico",
+    "Cancelada": "Consultar justificativa e histórico",
+}
 
 STAGE_EXPERIENCE = {
     "Nova": ("Registro", "Formalizar a necessidade", "Demandante", "G1"),
     "Em Triagem": ("Triagem", "Verificar completude e encaminhamento", "Analista CSTI", "G1"),
     "Em Análise": ("Análise", "Qualificar escopo e impacto", "Analista CSTI", "G2"),
+    "Em Complementação": (
+        "Complementação",
+        "Responder às pendências registradas",
+        "Demandante",
+        "G1",
+    ),
     "Priorizada": (
         "Priorização",
         "Confirmar valor e ordem de atendimento",
@@ -51,6 +97,45 @@ STAGE_EXPERIENCE = {
     "Implantada": ("Produção", "Acompanhar a solução implantada", "Fiscal", "G7"),
     "Em Recebimento": ("Recebimento", "Conferir entrega e medição", "Fiscal", "G8"),
     "Encerrada": ("Encerramento", "Consolidar aceite e histórico", "Governança", "G8"),
+    "Em Correção": (
+        "Correção",
+        "Resolver não conformidades e comprovar a correção",
+        "Executor / Fábrica",
+        "G4",
+    ),
+    "Bloqueada": (
+        "Bloqueada",
+        "Resolver o impedimento antes da retomada",
+        "Executor / Fábrica",
+        "—",
+    ),
+    "Suspensa": (
+        "Suspensa",
+        "Aguardar decisão institucional",
+        "Governança",
+        "—",
+    ),
+}
+
+EXPECTED_OWNER = {
+    "Nova": "Analista CSTI",
+    "Em Triagem": "Analista CSTI",
+    "Em Análise": "Analista CSTI",
+    "Em Complementação": "Demandante",
+    "Priorizada": "Gestor do Negócio / Analista CSTI",
+    "Planejada": "Executor / Fábrica",
+    "Em Execução": "Executor / Fábrica",
+    "Em Validação Técnica": "Validador Técnico",
+    "Em Homologação": "Homologador",
+    "Pronta para Implantação": "Homologador",
+    "Implantada": "Fiscal",
+    "Em Recebimento": "Fiscal",
+    "Encerrada": "Governança",
+    "Em Correção": "Executor / Fábrica",
+    "Bloqueada": "Executor / Fábrica",
+    "Suspensa": "Governança / CPQSI, Analista CSTI ou Gestor do Negócio",
+    "Rejeitada": "Governança",
+    "Cancelada": "Governança",
 }
 
 
@@ -75,6 +160,12 @@ class WorkflowEvent:
 @dataclass(frozen=True)
 class WorkflowProgress:
     current_status: str
+    current_stage: str
+    current_macro_status: str
+    operational_state: str | None
+    operational_since: str | None
+    next_action: str
+    expected_owner: str
     steps: list[WorkflowStep]
     events: list[WorkflowEvent]
     recognized: bool
@@ -85,7 +176,12 @@ class WorkflowProgressService:
 
     def build(self, issue: object, statuses: list[object]) -> WorkflowProgress:
         current_status = self._name(self._value(issue, "status"))
-        current_index = MAIN_FLOW.index(current_status) if current_status in MAIN_FLOW else None
+        names_by_id = {
+            str(self._value(status, "id")): self._value(status, "name") for status in statuses
+        }
+        events = self._events(self._value(issue, "journals") or [], names_by_id)
+        flow_status = self.macro_status(current_status, events)
+        current_index = MAIN_FLOW.index(flow_status) if flow_status in MAIN_FLOW else None
         steps = [
             WorkflowStep(
                 name=name,
@@ -101,14 +197,63 @@ class WorkflowProgressService:
             )
             for index, name in enumerate(MAIN_FLOW)
         ]
-        names_by_id = {
-            str(self._value(status, "id")): self._value(status, "name") for status in statuses
-        }
         return WorkflowProgress(
             current_status=current_status,
+            current_stage=STAGE_EXPERIENCE.get(
+                flow_status,
+                (current_status, "Consultar o histórico", "Governança", "—"),
+            )[0],
+            current_macro_status=flow_status,
+            operational_state=(
+                current_status if current_status in TRANSVERSE_STATUSES else None
+            ),
+            operational_since=self._operational_since(current_status, events),
+            next_action=NEXT_ACTION.get(current_status, "Consultar o status no Redmine"),
+            expected_owner=EXPECTED_OWNER.get(current_status, "Responsável não definido"),
             steps=steps,
-            events=self._events(self._value(issue, "journals") or [], names_by_id),
+            events=events,
             recognized=current_status in MAIN_FLOW or current_status in EXCEPTIONAL_STATUSES,
+        )
+
+    @staticmethod
+    def macro_status(current_status: str, events: list[WorkflowEvent]) -> str:
+        """Resolve a macroetapa sem transformar estados transversais em etapas."""
+
+        if current_status in MAIN_FLOW:
+            return current_status
+        if current_status not in TRANSVERSE_STATUSES:
+            return current_status
+        cursor = current_status
+        for event in reversed(events):
+            if event.new_status != cursor:
+                continue
+            cursor = event.old_status
+            if cursor in MAIN_FLOW:
+                return cursor
+        return TRANSVERSE_FALLBACKS[current_status]
+
+    @staticmethod
+    def macro_stage_label(status: str) -> str:
+        macro_status = WorkflowProgressService.macro_status(status, [])
+        return STAGE_EXPERIENCE.get(
+            macro_status,
+            (macro_status, "Consultar o histórico", "Governança", "—"),
+        )[0]
+
+    @staticmethod
+    def _operational_since(
+        current_status: str,
+        events: list[WorkflowEvent],
+    ) -> str | None:
+        if current_status not in TRANSVERSE_STATUSES:
+            return None
+        return next(
+            (
+                event.created_at
+                for event in reversed(events)
+                if event.new_status == current_status
+            ),
+            None,
         )
 
     def _events(

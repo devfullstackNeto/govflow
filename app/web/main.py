@@ -2,15 +2,17 @@
 
 import json
 import logging
+import re
 import uuid
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -23,7 +25,7 @@ from app.modules.engineering.service import (
     EnterpriseArchitectUnavailableError,
 )
 from app.modules.governance import GovernanceService
-from app.modules.identity import AuthorizationService, CurrentUser, DemoRole
+from app.modules.identity import AuthorizationService, CurrentUser, DemoRole, IdentityService
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.command_service import RedmineCommandService
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
@@ -31,7 +33,12 @@ from app.modules.redmine.application.demand_tracker_resolver import (
     DemandTrackerNotFoundError,
     DemandTrackerResolver,
 )
-from app.modules.redmine.application.gate_service import GateBlockedError
+from app.modules.redmine.application.evidence_service import (
+    AttachEvidenceUseCase,
+    EvidenceAttachmentResult,
+    EvidenceFile,
+)
+from app.modules.redmine.application.gate_service import GateBlockedError, GateService
 from app.modules.redmine.application.governed_operations_service import (
     GovernedOperationsService,
 )
@@ -40,23 +47,38 @@ from app.modules.redmine.application.project_demand_options_service import (
     ProjectNotFoundError,
 )
 from app.modules.redmine.application.read_service import RedmineReadService
+from app.modules.redmine.application.suspension_service import SuspensionService
 from app.modules.redmine.application.workflow_service import RedmineWorkflowService
 from app.modules.redmine.client import RedmineClient
 from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
 from app.web.dto.demand_wizard import DemandClassification, DemandNeed, DemandOrigin
+from app.web.security import csrf_source_allowed
+from app.web.services.acceptance_criteria_service import (
+    AcceptanceCriteriaService,
+    AcceptanceCriteriaValidationError,
+)
 from app.web.services.custom_field_mapping_service import (
     CustomFieldMapping,
     CustomFieldMappingService,
 )
 from app.web.services.dashboard_service import DashboardService
 from app.web.services.demand_center_service import DemandCenterService, DemandFilters
+from app.web.services.demand_draft_service import DemandDraftService
+from app.web.services.demand_email_service import DemandEmailService, NewDemandTriageEmail
+from app.web.services.demand_health_service import DemandHealthService
+from app.web.services.demand_project_catalog_service import DemandProjectCatalogService
+from app.web.services.demand_registration_validation_service import (
+    DemandRegistrationValidationService,
+)
+from app.web.services.demand_traceability_service import DemandTraceabilityService
 from app.web.services.demand_validation_service import DemandValidationService
 from app.web.services.demand_wizard_service import DemandWizardService
 from app.web.services.evidence_upload_service import (
+    EvidenceBatchValidationError,
+    EvidencePolicy,
     EvidenceUploadService,
-    EvidenceValidationError,
 )
 from app.web.services.guided_experience_service import GuidedExperienceService
 from app.web.services.institutional_catalog_service import InstitutionalCatalogService
@@ -64,7 +86,19 @@ from app.web.services.institutional_form_service import (
     InstitutionalFormService,
     InstitutionalFormValidationError,
 )
+from app.web.services.institutional_priority_service import (
+    InstitutionalPriorityService,
+    InstitutionalPriorityValidationError,
+)
+from app.web.services.kanban_service import KanbanService
+from app.web.services.management_dashboard_service import (
+    DashboardFilters as ManagementDashboardFilters,
+)
+from app.web.services.management_dashboard_service import ManagementDashboardService
 from app.web.services.my_work_service import MyWorkService
+from app.web.services.notification_service import NotificationService
+from app.web.services.operation_ledger import OperationLedger
+from app.web.services.permissions_service import PermissionCatalogService
 from app.web.services.process_document_service import ProcessDocumentService
 from app.web.services.product_experience_service import ProductExperienceService
 from app.web.services.project_center_service import ProjectCenterService
@@ -75,6 +109,28 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app = FastAPI(title="GovFlow")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 logger = logging.getLogger("govflow.web")
+_demand_project_catalog = DemandProjectCatalogService()
+
+
+def _evidence_policy() -> EvidencePolicy:
+    settings = ConfigManager().load()
+    return EvidencePolicy(
+        max_file_size=getattr(settings, "upload_max_file_size", 10 * 1024 * 1024),
+        max_files=getattr(settings, "upload_max_files", 10),
+        max_total_size=getattr(settings, "upload_max_total_size", 50 * 1024 * 1024),
+    )
+
+
+def _validated_evidence_files(files: object) -> list[EvidenceFile]:
+    if not isinstance(files, list):
+        return []
+    policy = _evidence_policy()
+    raw_files = [
+        (item.filename, item.content_type, item.file.read(policy.max_file_size + 1))
+        for item in files
+        if item.filename
+    ]
+    return EvidenceUploadService(policy).validate_many(raw_files)
 
 
 @app.middleware("http")
@@ -83,12 +139,53 @@ async def operational_headers(request: Request, call_next):
 
     correlation_id = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
     request.state.correlation_id = correlation_id
-    response = await call_next(request)
+    settings = ConfigManager().load()
+    if not csrf_source_allowed(request, settings):
+        logger.warning(
+            "Requisição de alteração recusada por origem inválida: "
+            "method=%s path=%s correlation=%s",
+            request.method,
+            request.url.path,
+            correlation_id,
+        )
+        response = friendly_http_error(
+            request,
+            StarletteHTTPException(403, "Origem da requisição não confirmada. Atualize a página."),
+        )
+    elif (
+        not request.url.path.startswith(("/health/", "/static/"))
+        and not bool(getattr(settings, "demo_mode", False))
+        and not _current_user(request).authenticated
+    ):
+        logger.warning(
+            "Acesso sem identidade válida: path=%s correlation=%s",
+            request.url.path,
+            correlation_id,
+        )
+        response = HTMLResponse(
+            '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+            '<main role="alert"><h1>Acesso não autorizado</h1>'
+            '<p>Entre pela identidade institucional para acessar o GovFlow.</p></main></html>',
+            status_code=403,
+        )
+    else:
+        response = await call_next(request)
     response.headers["X-Correlation-ID"] = correlation_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    identity_token = getattr(request.state, "identity_session_token", None)
+    if identity_token:
+        settings = ConfigManager().load()
+        response.set_cookie(
+            getattr(settings, "identity_session_cookie", "govflow_identity_session"),
+            identity_token,
+            max_age=int(getattr(settings, "identity_session_ttl", 8 * 60 * 60)),
+            httponly=True,
+            secure=request.url.scheme == "https",
+            samesite="lax",
+        )
     return response
 
 
@@ -166,6 +263,65 @@ def friendly_http_error(request: Request, error: StarletteHTTPException):
     )
 
 
+@app.exception_handler(httpx.HTTPError)
+@app.exception_handler(json.JSONDecodeError)
+def redmine_http_error(request: Request, error: httpx.HTTPError | json.JSONDecodeError):
+    status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+    logger.warning(
+        "Falha de integração Redmine: type=%s status=%s path=%s correlation=%s",
+        type(error).__name__,
+        status,
+        request.url.path,
+        getattr(request.state, "correlation_id", "unknown"),
+    )
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(
+            {"detail": "Redmine indisponível ou resposta recusada. Tente novamente."},
+            status_code=503,
+        )
+    return HTMLResponse(
+        '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+        '<title>Integração indisponível · GovFlow</title>'
+        '<main role="alert"><h1>Redmine indisponível</h1>'
+        '<p>Não foi possível consultar o Redmine. Atualize a página para tentar novamente.</p>'
+        '<a href="/">Voltar ao início</a></main></html>',
+        status_code=503,
+    )
+
+
+@app.get("/health/live")
+def health_live():
+    return {"application": "up"}
+
+
+@app.get("/health/ready")
+def health_ready():
+    settings = ConfigManager().load()
+    if not settings.redmine_url or not settings.redmine_api_key:
+        return JSONResponse(
+            {"application": "up", "redmine": "not_configured", "ready": False},
+            status_code=503,
+        )
+    try:
+        response = httpx.get(
+            f"{str(settings.redmine_url).rstrip('/')}/issues.json",
+            params={"limit": 1},
+            headers={"X-Redmine-API-Key": settings.redmine_api_key},
+            timeout=3,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("issues"), list):
+            raise ValueError("Resposta Redmine inválida")
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Healthcheck Redmine indisponível: %s", type(error).__name__)
+        return JSONResponse(
+            {"application": "up", "redmine": "down", "ready": False},
+            status_code=503,
+        )
+    return {"application": "up", "redmine": "up", "ready": True}
+
+
 def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, str | None]:
     settings = ConfigManager().load()
     redmine_url = getattr(settings, "redmine_url", None)
@@ -191,6 +347,102 @@ def _services() -> tuple[RedmineReadService | None, CreateDemandUseCase | None, 
     return reader, writer, redmine_url.rstrip("/")
 
 
+def _issue_writer_for(settings: object, user: CurrentUser) -> IssueWriter:
+    """Propaga autoria real ao Redmine sem alterar o comportamento do modo demo."""
+
+    return IssueWriter(
+        str(getattr(settings, "redmine_url")),
+        getattr(settings, "redmine_api_key", None),
+        None,
+        user.login if user.authenticated and not user.demo else None,
+    )
+
+
+def _identity_enforced(settings: object) -> bool:
+    """Fora do demo, ausência de provider não libera dados nem mutações."""
+
+    return not bool(getattr(settings, "demo_mode", False))
+
+
+def _projects_for_user(projects: object, user: CurrentUser) -> tuple[object, ...]:
+    values = tuple(projects) if projects else ()
+    if user.demo or not user.authenticated:
+        return values
+    return tuple(
+        project for project in values if int(getattr(project, "id", 0)) in user.project_ids
+    )
+
+
+def _notify_new_demand_for_triage(
+    request: Request,
+    reader: RedmineReadService | None,
+    *,
+    issue_id: int,
+    fallback_title: str,
+    fallback_project: str,
+    requester: str,
+) -> None:
+    """Dispara notificação opcional sem alterar o resultado da criação PDS."""
+
+    settings = ConfigManager().load()
+    service = DemandEmailService(settings)
+    if not service.configured:
+        logger.info("Notificação SMTP não executada: configuração indisponível.")
+        return
+    if reader is None:
+        logger.warning("Notificação SMTP não executada: releitura da issue indisponível.")
+        return
+    try:
+        confirmed = reader.issue(issue_id)
+        status = getattr(confirmed, "status", None) or {}
+        project = getattr(confirmed, "project", None) or {}
+        status_name = str(
+            status.get("name") if isinstance(status, dict) else getattr(status, "name", "")
+        )
+        project_name = str(
+            project.get("name")
+            if isinstance(project, dict)
+            else getattr(project, "name", fallback_project)
+        )
+        title = str(getattr(confirmed, "subject", None) or fallback_title)
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as error:
+        logger.warning(
+            "Notificação SMTP não executada para issue=%s: releitura falhou tipo=%s.",
+            issue_id,
+            type(error).__name__,
+        )
+        return
+    service.notify_new_for_triage(
+        NewDemandTriageEmail(
+            issue_id=issue_id,
+            title=title,
+            project=project_name or fallback_project,
+            requester=requester,
+            status=status_name,
+            demand_url=f"{str(request.base_url).rstrip('/')}/demands/{issue_id}",
+        )
+    )
+
+
+@lru_cache(maxsize=8)
+def _notification_service(path: Path) -> NotificationService:
+    return NotificationService(path)
+
+
+def _sync_notifications(reader: RedmineReadService | None, issue: object | int) -> None:
+    """Projeta a releitura confirmada; falha da Central não bloqueia o PDS."""
+
+    if reader is None:
+        return
+    settings = ConfigManager().load()
+    path = Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    try:
+        confirmed = reader.issue(issue) if isinstance(issue, int) else issue
+        _notification_service(path).sync_issue(reader, confirmed, demo=settings.demo_mode)
+    except (AttributeError, KeyError, TypeError, ValueError, OSError, httpx.HTTPError) as error:
+        logger.warning("Projeção de notificação indisponível: %s", type(error).__name__)
+
+
 def _context(request: Request, **values: object) -> dict[str, object]:
     settings = ConfigManager().load()
     path = request.url.path
@@ -202,7 +454,7 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         else "demands"
         if path == "/demands"
         else "project"
-        if path == "/projects" or path.startswith("/projects/")
+        if path == "/portfolio" or path == "/projects" or path.startswith("/projects/")
         else "traceability"
         if path.startswith("/governance/traceability/")
         else "governance"
@@ -217,6 +469,12 @@ def _context(request: Request, **values: object) -> dict[str, object]:
     )
     guide_service = GuidedExperienceService()
     current_user = _current_user(request)
+    notification_service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    if current_user.authenticated:
+        notification_service.refresh_recent(_services()[0], current_user)
+    top_notifications = notification_service.list_for(current_user, unread_only=True, limit=5)
     return {
         "request": request,
         "demo_mode": settings.demo_mode,
@@ -226,6 +484,9 @@ def _context(request: Request, **values: object) -> dict[str, object]:
         "current_user": current_user,
         "role_experience": RoleExperienceService().for_user(current_user),
         "demo_roles": tuple(DemoRole),
+        "top_notifications": top_notifications[:5],
+        "top_notification_count": notification_service.unread_count(current_user),
+        "top_notifications_are_demo": settings.demo_mode,
         **values,
     }
 
@@ -275,13 +536,23 @@ def _engineering_service() -> EngineeringService:
 
 
 def _current_user(request: Request) -> CurrentUser:
-    if not ConfigManager().load().demo_mode:
-        return CurrentUser("Usuário não autenticado", DemoRole.DEMANDANTE, demo=False)
+    cached = getattr(request.state, "current_user", None)
+    if cached is not None:
+        return cached
+    settings = ConfigManager().load()
+    if not settings.demo_mode:
+        reader, _, _ = _services()
+        resolution = IdentityService(settings).resolve(request, reader)
+        request.state.current_user = resolution.user
+        if resolution.session_token:
+            request.state.identity_session_token = resolution.session_token
+        return resolution.user
     try:
         role = DemoRole(request.cookies.get("govflow_demo_role", DemoRole.VALIDADOR.value))
     except ValueError:
         role = DemoRole.VALIDADOR
-    return CurrentUser("Usuário de demonstração", role)
+    request.state.current_user = CurrentUser("Usuário de demonstração", role)
+    return request.state.current_user
 
 
 def _optional_query_id(value: str | None) -> int | None:
@@ -294,6 +565,85 @@ def _optional_query_id(value: str | None) -> int | None:
     except ValueError:
         return None
     return parsed if parsed > 0 else None
+
+
+def _attach_process_document_for_completed_action(
+    reader: RedmineReadService,
+    writer: IssueWriter,
+    issue_id: int,
+    document_key: str,
+    actor: str,
+) -> str | None:
+    """Usa o gerador existente e nunca bloqueia a transição já confirmada."""
+
+    try:
+        issue = reader.issue(issue_id)
+        service = ProcessDocumentService()
+        document = next(
+            (item for item in service.catalog(issue) if item.definition.key == document_key),
+            None,
+        )
+        if document is None or not document.current:
+            return "Documento institucional ainda não disponível nesta etapa."
+        if document.version is not None:
+            return None
+        filename = service.next_filename(issue, document_key)
+        data = service.data(issue, document_key, actor)
+        writer.upload_and_attach(
+            issue_id,
+            service.render_pdf(data),
+            filename,
+            notes=f"{data.title} gerado e anexado por {actor}.",
+        )
+        confirmed = reader.issue(issue_id)
+        if not any(
+            str(getattr(item, "filename", "")).casefold() == filename.casefold()
+            for item in confirmed.attachments or []
+        ):
+            return "Documento gerado, mas a anexação não foi confirmada no Redmine."
+    except (
+        RedmineIssueUpdateError,
+        httpx.HTTPError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as error:
+        logger.warning(
+            "Falha sanitizada ao anexar documento institucional: %s",
+            type(error).__name__,
+        )
+        return "A etapa foi concluída, mas o documento institucional ficou pendente."
+    return None
+
+
+@app.get("/api/institutional-priority/wsjf")
+def institutional_priority_wsjf(
+    business_value: int,
+    urgency: int,
+    risk_reduction: int,
+    size: int,
+):
+    try:
+        result = InstitutionalPriorityService().calculate(
+            business_value,
+            urgency,
+            risk_reduction,
+            size,
+        )
+    except InstitutionalPriorityValidationError as error:
+        return JSONResponse({"ok": False, "message": str(error)}, status_code=422)
+    return {
+        "ok": True,
+        "score": result.formatted_score,
+        "recommendation": result.recommendation,
+        "components": {
+            "business_value": result.business_value,
+            "urgency": result.urgency,
+            "risk_reduction": result.risk_reduction,
+            "size": result.size,
+        },
+    }
 
 
 @app.post("/demands/{issue_id}/commands")
@@ -309,8 +659,11 @@ async def update_demand(
     custom_fields_json: str | None = Form(None),
     notes: str | None = Form(None),
     reason: str | None = Form(None),
+    evidence_applicable: bool = Form(False),
+    evidence_reference: str | None = Form(None),
     unblock_owner: str | None = Form(None),
     original_issue_id: int | None = Form(None),
+    expected_updated_on: str | None = Form(None),
 ):
     reader, _, _ = _services()
     settings = ConfigManager().load()
@@ -322,6 +675,7 @@ async def update_demand(
         for key, value in raw_form.multi_items()
         if key.startswith("record__")
     }
+    criteria_json = raw_form.get("acceptance_criteria_json")
     try:
         custom_fields = json.loads(custom_fields_json) if custom_fields_json else None
     except json.JSONDecodeError as error:
@@ -350,11 +704,21 @@ async def update_demand(
         if value is not None
     }
     try:
-        command = RedmineCommandService(
-            IssueWriter(settings.redmine_url, settings.redmine_api_key), reader
-        )
         user = _current_user(request)
+        command = RedmineCommandService(_issue_writer_for(settings, user), reader)
         current_issue = reader.issue(issue_id)
+        if expected_updated_on is not None and expected_updated_on != (
+            current_issue.updated_on or ""
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="A demanda foi alterada. Atualize a página antes de tentar novamente.",
+            )
+        if expected_updated_on is None and request.headers.get("sec-fetch-site"):
+            raise HTTPException(
+                status_code=409,
+                detail="Atualize a página antes de registrar esta ação.",
+            )
         if action in InstitutionalFormService().forms() and not AuthorizationService().can(
             user, action, current_issue
         ):
@@ -364,12 +728,42 @@ async def update_demand(
             for item in RoleExperienceService().contextual_actions(
                 user,
                 str(current_issue.status.get("name") or ""),
+                current_issue,
             )
         }
         if action in InstitutionalFormService().forms() and action not in permitted_actions:
             raise PermissionError(
                 "Seu perfil ou o status atual não permite esta decisão institucional."
             )
+        if criteria_json is not None:
+            criteria = AcceptanceCriteriaService().from_json(str(criteria_json))
+            institutional_values["acceptance_criteria"] = AcceptanceCriteriaService().serialize(
+                criteria
+            )
+        priority_id_from_decision = None
+        if action == "prioritize":
+            InstitutionalPriorityService().normalize_record(institutional_values)
+            final_priority_id = institutional_values.get("final_priority", "").strip()
+            priorities = reader.demand_options()[1]
+            try:
+                selected_priority_id = int(final_priority_id)
+            except (TypeError, ValueError):
+                selected_priority_id = None
+            priority = next(
+                (
+                    item
+                    for item in priorities
+                    if selected_priority_id is not None
+                    and int(getattr(item, "id")) == selected_priority_id
+                ),
+                None,
+            )
+            if priority is None:
+                raise InstitutionalPriorityValidationError(
+                    "A prioridade final deve corresponder ao catálogo atual do Redmine."
+                )
+            priority_id_from_decision = int(priority.id)
+            institutional_values["final_priority"] = str(priority.name)
         institutional_record = InstitutionalFormService().record(
             action,
             institutional_values,
@@ -377,9 +771,35 @@ async def update_demand(
             user.name,
         )
         if institutional_record is not None:
+            status_name = str(current_issue.status.get("name") or "")
+            if not RedmineWorkflowService.action_is_configured_for_status(
+                status_name, action
+            ):
+                raise ValueError("A etapa atual não permite esta transição institucional.")
+            proposed = current_issue.model_copy(deep=True)
+            proposed.journals = [
+                *(proposed.journals or []),
+                {"notes": institutional_record.notes},
+            ]
+            updated_fields = {
+                int(field["id"]): field
+                for field in institutional_record.custom_fields or []
+            }
+            proposed.custom_fields = [
+                {**field, "value": updated_fields[int(field["id"])]["value"]}
+                if int(field["id"]) in updated_fields else field
+                for field in proposed.custom_fields or []
+            ]
+            if priority_id_from_decision is not None:
+                proposed.priority = {"id": priority.id, "name": priority.name}
+            gate = GateService().for_action(action, proposed)
+            if gate is not None and not gate.passed:
+                raise GateBlockedError(gate)
             institutional_changes: dict[str, object] = {"notes": institutional_record.notes}
             if institutional_record.custom_fields:
                 institutional_changes["custom_fields"] = institutional_record.custom_fields
+            if priority_id_from_decision is not None:
+                institutional_changes["priority_id"] = priority_id_from_decision
             command.writer.update(issue_id, institutional_changes)
         if notes:
             issue = command.comment(issue_id, user, notes)
@@ -388,10 +808,13 @@ async def update_demand(
         elif action in {
             "cancel",
             "block",
+            "complement_demand",
             "request_complement",
             "mark_duplicate",
             "reject",
             "reopen",
+            "suspend_demand",
+            "resume_demand",
         }:
             operations = GovernedOperationsService(
                 RedmineWorkflowService(command.writer, command.reader),
@@ -403,10 +826,18 @@ async def update_demand(
                 issue = operations.block(issue_id, user, reason or "", unblock_owner)
             elif action == "request_complement":
                 issue = operations.request_complement(issue_id, user, reason or "")
+            elif action == "complement_demand":
+                issue = operations.complement_demand(issue_id, user, reason or "")
             elif action == "mark_duplicate":
                 issue = operations.mark_duplicate(issue_id, user, original_issue_id, reason or "")
             elif action == "reject":
                 issue = operations.reject(issue_id, user, reason or "")
+            elif action == "suspend_demand":
+                issue = operations.suspend(issue_id, user, reason or "")
+            elif action == "resume_demand":
+                issue = operations.resume_suspended(
+                    issue_id, user, reason or "", evidence_applicable, evidence_reference
+                )
             else:
                 issue = operations.reopen(issue_id, user, reason or "")
         elif action in {
@@ -416,6 +847,7 @@ async def update_demand(
             "prioritize",
             "plan",
             "start_execution",
+            "resume_execution",
             "send_to_validation",
             "technical_validate",
             "homologate",
@@ -456,6 +888,17 @@ async def update_demand(
             },
             status_code=422,
         )
+    except InstitutionalPriorityValidationError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "institutional_priority_invalid",
+                "message": str(error),
+                "details": [str(error)],
+                "field_errors": {"final_priority": str(error)},
+            },
+            status_code=422,
+        )
     except PermissionError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     except RedmineIssueUpdateError as error:
@@ -468,16 +911,29 @@ async def update_demand(
         ) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    document_warning = None
+    if institutional_record is not None and institutional_record.document:
+        document_warning = _attach_process_document_for_completed_action(
+            reader,
+            command.writer,
+            issue_id,
+            institutional_record.document,
+            user.name,
+        )
+    _sync_notifications(reader, issue)
     status_name = str(issue.status.get("name") or "Atualizado")
     messages = {
         "triage": "Demanda encaminhada para triagem.",
         "analyze": "Demanda encaminhada para análise.",
+        "prioritize": "Priorização concluída; demanda mantida como Priorizada.",
+        "plan": "Planejamento autorizado.",
     }
     return {
         "ok": True,
         "issue_id": issue.id,
         "status": status_name,
         "message": messages.get(action, "Ação registrada no Redmine."),
+        "document_warning": document_warning,
         "issue": issue.model_dump(),
     }
 
@@ -511,11 +967,16 @@ def global_search(request: Request, q: str = ""):
 @app.get("/my-work")
 def my_work(request: Request):
     reader, _, _ = _services()
-    data = MyWorkService().build(reader, _current_user(request))
+    current_user = _current_user(request)
+    data = MyWorkService().build(reader, current_user)
     return templates.TemplateResponse(
         request=request,
         name="my_work.html",
-        context=_context(request, work=data),
+        context=_context(
+            request,
+            work=data,
+            drafts=DemandDraftService().list_for(current_user.storage_key),
+        ),
     )
 
 
@@ -523,15 +984,97 @@ def my_work(request: Request):
 def activity_center(request: Request):
     service = ProductExperienceService()
     snapshots = _governance().snapshots()
+    settings = ConfigManager().load()
+    notifications_service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    user = _current_user(request)
+    notifications_service.refresh_recent(_services()[0], user)
     return templates.TemplateResponse(
         request=request,
         name="activities.html",
         context=_context(
             request,
             activities=service.activities(snapshots),
-            notifications=service.notifications(snapshots),
+            notifications=notifications_service.list_for(user, unread_only=True, limit=20),
         ),
     )
+
+
+@app.get("/notifications")
+def notification_center(
+    request: Request,
+    view: str = "unread",
+    kind: str | None = None,
+    project_id: int | None = None,
+    severity: str | None = None,
+    period: int | None = None,
+):
+    settings = ConfigManager().load()
+    user = _current_user(request)
+    service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    service.refresh_recent(_services()[0], user)
+    period = period if period in {7, 30, 90} else None
+    items = service.list_for(
+        user, unread_only=view != "all", kind=kind, project_id=project_id,
+        severity=severity, period_days=period,
+    )
+    catalog = service.list_for(user, limit=500)
+    return templates.TemplateResponse(
+        request=request,
+        name="notifications.html",
+        context=_context(
+            request,
+            notifications=items,
+            unread_count=service.unread_count(user),
+            notification_kinds=tuple(sorted({item.kind for item in catalog})),
+            notification_projects=tuple(sorted(
+                {(item.project_id, item.project) for item in catalog},
+                key=lambda value: value[1],
+            )),
+            filters={
+                "view": view, "kind": kind, "project_id": project_id,
+                "severity": severity, "period": period,
+            },
+        ),
+    )
+
+
+@app.post("/notifications/{notification_id}/read")
+def notification_mark_read(request: Request, notification_id: int):
+    settings = ConfigManager().load()
+    service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    if not service.mark_read(_current_user(request), notification_id):
+        raise HTTPException(status_code=404, detail="Notificação não encontrada.")
+    return RedirectResponse("/notifications", status_code=303)
+
+
+@app.post("/notifications/read-all")
+def notifications_mark_all_read(request: Request):
+    settings = ConfigManager().load()
+    service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    service.mark_all_read(_current_user(request))
+    return RedirectResponse("/notifications", status_code=303)
+
+
+@app.get("/notifications/{notification_id}/open")
+def notification_open(request: Request, notification_id: int):
+    settings = ConfigManager().load()
+    service = _notification_service(
+        Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
+    )
+    user = _current_user(request)
+    item = service.get_for(user, notification_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Notificação não encontrada.")
+    service.mark_read(user, notification_id)
+    return RedirectResponse(item.url, status_code=303)
 
 
 def _demand_form_response(
@@ -543,9 +1086,18 @@ def _demand_form_response(
     trackers: list[object],
     priorities: list[object],
     users: list[object],
+    requesters: list[object] | None = None,
     validation_errors: dict[str, str] | None = None,
+    upload_errors: dict[str, str] | None = None,
 ) -> object:
     """Renderiza o formulário mantendo dados e catálogos após uma falha."""
+
+    if requesters is None:
+        reader, _, _ = _services()
+        try:
+            requesters = reader.users() if reader is not None else users
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, ValidationError):
+            requesters = users
 
     return templates.TemplateResponse(
         request=request,
@@ -554,13 +1106,25 @@ def _demand_form_response(
             request,
             error_message=error_message,
             form_data=form_data,
+            draft_id=form_data.get("draft_id") or None,
             validation_errors=validation_errors or {},
+            upload_errors=upload_errors or {},
+            upload_policy=_evidence_policy(),
             projects=projects,
             trackers=trackers,
             priorities=priorities,
             users=users,
             demand_tracker_available=any(
                 getattr(tracker, "name", None) == "Demanda" for tracker in trackers
+            ),
+            demand_tracker_id=next(
+                (
+                    tracker.id
+                    for tracker in trackers
+                    if getattr(tracker, "name", "").strip().casefold()
+                    == "demanda"
+                ),
+                None,
             ),
             catalogs=InstitutionalCatalogService().load(),
         ),
@@ -569,19 +1133,48 @@ def _demand_form_response(
 
 
 @app.get("/")
-def dashboard(request: Request):
+def dashboard(
+    request: Request,
+    period: int | None = 90,
+    project_id: int | None = None,
+    area: str | None = None,
+    assigned_to_id: int | None = None,
+    status: str | None = None,
+    priority_id: int | None = None,
+    risk: str | None = None,
+    gate: str | None = None,
+):
     reader, _, redmine_url = _services()
     data = DashboardService().build(reader, HealthCheck().run(ConfigManager().load()), redmine_url)
+    management = ManagementDashboardService().build(
+        reader,
+        _current_user(request),
+        ManagementDashboardFilters(
+            period_days=period if period in {7, 30, 90, 180, 365} else None,
+            project_id=project_id,
+            area=area,
+            assigned_to_id=assigned_to_id,
+            status=status,
+            priority_id=priority_id,
+            risk=risk,
+            gate=gate,
+        ),
+    )
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context=_context(request, dashboard=data),
+        context=_context(request, dashboard=data, management=management),
     )
 
 
 @app.get("/demands/new")
 def new_demand(request: Request):
-    reader, writer, _ = _services()
+    current_user = _current_user(request)
+    if _identity_enforced(ConfigManager().load()) and not AuthorizationService().can(
+        current_user, "create_demand"
+    ):
+        raise HTTPException(status_code=403, detail="Sua identidade não pode registrar demandas.")
+    reader, writer, base_url = _services()
     if reader is None or writer is None:
         return templates.TemplateResponse(
             request=request,
@@ -595,32 +1188,210 @@ def new_demand(request: Request):
                 users=[],
                 catalogs=InstitutionalCatalogService().load(),
                 demand_tracker_available=False,
+                upload_policy=_evidence_policy(),
             ),
         )
-    trackers = reader.trackers()
-    projects, priorities, _ = reader.demand_options()
+    try:
+        trackers = reader.trackers()
+        _, priorities, _ = reader.demand_options()
+        users = reader.users()
+        project_catalog = _demand_project_catalog.build(
+            reader,
+            cache_key=(
+                f"{base_url}:{type(reader).__module__}."
+                f"{type(reader).__qualname__}"
+            ),
+        )
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, ValidationError) as error:
+        logger.warning(
+            "Falha sanitizada ao preparar Nova Demanda: %s",
+            type(error).__name__,
+        )
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_form.html",
+            context=_context(
+                request,
+                error=(
+                    "Não foi possível consultar o Redmine. Verifique a conexão "
+                    "ou abra o diagnóstico antes de iniciar o registro."
+                ),
+                projects=[],
+                priorities=[],
+                trackers=[],
+                users=[],
+                catalogs=InstitutionalCatalogService().load(),
+                demand_tracker_available=False,
+                upload_policy=_evidence_policy(),
+            ),
+            status_code=200,
+        )
     return templates.TemplateResponse(
         request=request,
         name="demand_form.html",
         context=_context(
             request,
-            projects=projects,
+            projects=_projects_for_user(project_catalog.enabled, current_user),
             priorities=priorities,
             trackers=trackers,
-            users=reader.users(),
+            users=users,
             catalogs=InstitutionalCatalogService().load(),
-            demand_tracker_available=any(tracker.name == "Demanda" for tracker in trackers),
+            demand_tracker_available=bool(
+                _projects_for_user(project_catalog.enabled, current_user)
+            ),
+            demand_tracker_id=next(
+                (
+                    tracker.id
+                    for tracker in trackers
+                    if tracker.name.strip().casefold() == "demanda"
+                ),
+                None,
+            ),
+            project_catalog=project_catalog,
+            submission_id=str(uuid.uuid4()),
+            upload_policy=_evidence_policy(),
         ),
     )
 
 
+@app.post("/api/demand-drafts")
+async def save_demand_draft(request: Request):
+    """Cria ou atualiza rascunho local sem qualquer escrita no Redmine."""
+
+    try:
+        payload = await request.json()
+    except json.JSONDecodeError:
+        return JSONResponse(
+            {"ok": False, "message": "Não foi possível interpretar o rascunho."},
+            status_code=400,
+        )
+    values = payload.get("values") if isinstance(payload, dict) else None
+    if not isinstance(values, dict):
+        return JSONResponse(
+            {"ok": False, "message": "Os dados do rascunho são inválidos."},
+            status_code=400,
+        )
+    draft = DemandDraftService().save(
+        owner=_current_user(request).storage_key,
+        values=values,
+        current_step=int(payload.get("currentStep", 0)),
+        draft_id=payload.get("draftId") or None,
+    )
+    return {
+        "ok": True,
+        "draft_id": draft.id,
+        "updated_at": draft.updated_at,
+        "message": "Rascunho salvo no GovFlow.",
+    }
+
+
+@app.get("/demands/drafts/{draft_id}")
+def resume_demand_draft(request: Request, draft_id: str):
+    current_user = _current_user(request)
+    draft = DemandDraftService().get(draft_id, current_user.storage_key)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Rascunho não encontrado.")
+    reader, writer, base_url = _services()
+    if reader is None or writer is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_form.html",
+            context=_context(
+                request,
+                error="Configure o Redmine antes de continuar este rascunho.",
+                form_data=draft.values,
+                draft_id=draft.id,
+                submission_id=str(uuid.uuid4()),
+                projects=[],
+                priorities=[],
+                trackers=[],
+                users=[],
+                catalogs=InstitutionalCatalogService().load(),
+                demand_tracker_available=False,
+                upload_policy=_evidence_policy(),
+            ),
+        )
+    try:
+        trackers = reader.trackers()
+        _, priorities, _ = reader.demand_options()
+        users = reader.users()
+        project_catalog = _demand_project_catalog.build(
+            reader,
+            cache_key=(
+                f"{base_url}:{type(reader).__module__}."
+                f"{type(reader).__qualname__}"
+            ),
+        )
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, ValidationError) as error:
+        logger.warning(
+            "Falha sanitizada ao preparar Nova Demanda: %s",
+            type(error).__name__,
+        )
+        return templates.TemplateResponse(
+            request=request,
+            name="demand_form.html",
+            context=_context(
+                request,
+                error=(
+                    "Não foi possível consultar o Redmine. Verifique a conexão "
+                    "ou abra o diagnóstico antes de iniciar o registro."
+                ),
+                projects=[],
+                priorities=[],
+                trackers=[],
+                users=[],
+                catalogs=InstitutionalCatalogService().load(),
+                demand_tracker_available=False,
+                upload_policy=_evidence_policy(),
+            ),
+            status_code=200,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="demand_form.html",
+        context=_context(
+            request,
+            form_data=draft.values,
+            draft_id=draft.id,
+            submission_id=str(uuid.uuid4()),
+            projects=_projects_for_user(project_catalog.enabled, current_user),
+            priorities=priorities,
+            trackers=trackers,
+            users=users,
+            catalogs=InstitutionalCatalogService().load(),
+            demand_tracker_available=bool(
+                _projects_for_user(project_catalog.enabled, current_user)
+            ),
+            demand_tracker_id=next(
+                (
+                    tracker.id
+                    for tracker in trackers
+                    if tracker.name.strip().casefold() == "demanda"
+                ),
+                None,
+            ),
+            project_catalog=project_catalog,
+            upload_policy=_evidence_policy(),
+        ),
+    )
+
+
+@app.post("/demands/drafts/{draft_id}/delete")
+def delete_demand_draft(request: Request, draft_id: str):
+    DemandDraftService().delete(draft_id, _current_user(request).storage_key)
+    return RedirectResponse("/my-work#drafts", status_code=303)
+
+
 @app.get("/api/projects/{project_id}/demand-options")
-def project_demand_options(project_id: int):
+def project_demand_options(request: Request, project_id: int):
     """Fornece opções read-only consolidadas para o projeto selecionado."""
 
     reader, _, _ = _services()
     if reader is None:
         raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    user = _current_user(request)
+    if user.authenticated and not user.demo and project_id not in user.project_ids:
+        raise HTTPException(status_code=403, detail="Você não participa deste projeto.")
     try:
         return ProjectDemandOptionsService().build(reader, project_id)
     except ProjectNotFoundError as error:
@@ -651,6 +1422,7 @@ def create_demand(
     demand_type: str = Form("Evolução"),
     benefit_type: str = Form("Eficiência operacional"),
     perceived_impact: str = Form("Médio"),
+    problem_frequency: str = Form("Eventual"),
     risk: str = Form("Médio"),
     urgency_justification: str = Form(""),
     technical_context: str = Form(""),
@@ -665,12 +1437,18 @@ def create_demand(
     security_context: str = Form(""),
     regulations: str = Form(""),
     dependencies: str = Form(""),
+    draft_id: str | None = Form(None),
+    submission_id: str | None = Form(None),
+    wizard_step: int = Form(1),
+    evidence_files: list[UploadFile] | None = File(default=None),
 ):
-    reader, writer, base_url = _services()
-    if reader is None or writer is None or base_url is None:
-        return RedirectResponse("/demands/new", status_code=303)
-
+    current_user = _current_user(request)
+    if _identity_enforced(ConfigManager().load()) and not AuthorizationService().can(
+        current_user, "create_demand"
+    ):
+        raise HTTPException(status_code=403, detail="Sua identidade não pode registrar demandas.")
     form_data = {
+        "submission_id": submission_id or "",
         "project_id": project_id,
         "requester_area": requester_area,
         "title": title,
@@ -687,6 +1465,7 @@ def create_demand(
         "demand_type": demand_type,
         "benefit_type": benefit_type,
         "perceived_impact": perceived_impact,
+        "problem_frequency": problem_frequency,
         "risk": risk,
         "urgency_justification": urgency_justification,
         "technical_context": technical_context,
@@ -701,11 +1480,49 @@ def create_demand(
         "security_context": security_context,
         "regulations": regulations,
         "dependencies": dependencies,
+        "draft_id": draft_id,
+        "wizard_step": wizard_step,
     }
+    reader, writer, base_url = _services()
+    if reader is None or writer is None or base_url is None:
+        return _demand_form_response(
+            request,
+            error_message="Não foi possível confirmar a configuração do Redmine.",
+            form_data=form_data,
+            projects=[],
+            trackers=[],
+            priorities=[],
+            users=[],
+        )
     try:
         projects, priorities, _ = reader.demand_options()
         trackers = reader.trackers()
         users = reader.users()
+        project_catalog = _demand_project_catalog.build(
+            reader,
+            cache_key=(
+                f"{base_url}:{type(reader).__module__}."
+                f"{type(reader).__qualname__}"
+            ),
+        )
+        form_projects = _projects_for_user(project_catalog.enabled, current_user)
+        if (
+            current_user.authenticated
+            and not current_user.demo
+            and project_id not in current_user.project_ids
+        ):
+            return _demand_form_response(
+                request,
+                error_message="Revise os campos destacados antes de continuar.",
+                form_data=form_data,
+                validation_errors={
+                    "project_id": "Você não possui membership neste projeto."
+                },
+                projects=list(form_projects),
+                trackers=trackers,
+                priorities=priorities,
+                users=users,
+            )
         project_options = ProjectDemandOptionsService().build(reader, project_id)
         priorities = project_options.priorities
         trackers = project_options.trackers
@@ -716,7 +1533,7 @@ def create_demand(
             error_message="Revise os campos destacados antes de continuar.",
             form_data=form_data,
             validation_errors={"project_id": "Projeto inválido."},
-            projects=projects,
+            projects=form_projects,
             trackers=trackers,
             priorities=priorities,
             users=users,
@@ -739,9 +1556,58 @@ def create_demand(
             users=[],
         )
 
+    if not any(
+        tracker.name.strip().casefold() == "demanda"
+        for tracker in project_options.trackers
+    ):
+        return _demand_form_response(
+            request,
+            error_message=(
+                "O projeto não disponibiliza o tracker Demanda para este registro."
+            ),
+            form_data=form_data,
+            validation_errors={
+                "project_id": (
+                    "Selecione outro projeto ou consulte o diagnóstico do Redmine."
+                )
+            },
+            projects=form_projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
+        )
+
+    registration_validator = DemandRegistrationValidationService()
+    text_validation = registration_validator.validate_text(
+        title=title,
+        description=description,
+        objective=objetivo,
+        benefit=beneficio_esperado,
+    )
+
+
+    tracker_validation = registration_validator.validate_demand_tracker(
+        tracker_id=tracker_id,
+        trackers=trackers,
+    )
+    registration_errors = {
+        **text_validation.errors,
+        **tracker_validation.errors,
+    }
+    if registration_errors:
+        return _demand_form_response(
+            request,
+            error_message="Revise os campos destacados antes de continuar.",
+            form_data=form_data,
+            validation_errors=registration_errors,
+            projects=form_projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
+        )
+
     effective_tracker_id = tracker_id or next(
-        (tracker.id for tracker in trackers if tracker.name == "Demanda"),
-        trackers[0].id if trackers else getattr(writer, "_tracker_id", None),
+        tracker.id for tracker in trackers if tracker.name.casefold() == "demanda"
     )
     effective_priority_id = priority_id or next(
         (priority.id for priority in priorities if priority.is_default),
@@ -758,23 +1624,42 @@ def create_demand(
         priorities=priorities,
         users=users,
     )
-    if tracker_id is None and not trackers:
-        validation.errors.pop("tracker_id", None)
-        validation = type(validation)(
-            valid=not validation.errors,
-            errors=validation.errors,
-        )
     if not validation.valid:
         return _demand_form_response(
             request,
             error_message="Revise os campos destacados antes de continuar.",
             form_data=form_data,
             validation_errors=validation.errors,
-            projects=projects,
+            projects=form_projects,
             trackers=trackers,
             priorities=priorities,
             users=users,
         )
+
+    try:
+        validated_evidence = _validated_evidence_files(evidence_files)
+    except EvidenceBatchValidationError as error:
+        return _demand_form_response(
+            request,
+            error_message="Revise os arquivos de evidência antes de continuar.",
+            form_data=form_data,
+            upload_errors=error.errors,
+            projects=form_projects,
+            trackers=trackers,
+            priorities=priorities,
+            users=users,
+        )
+
+    submission_key = None
+    if isinstance(submission_id, str) and submission_id:
+        try:
+            submission_key = f"{current_user.storage_key}:{uuid.UUID(submission_id).hex}"
+        except ValueError as error:
+            raise HTTPException(
+                status_code=422, detail="Identificador de envio inválido."
+            ) from error
+    elif request.headers.get("sec-fetch-site"):
+        raise HTTPException(status_code=409, detail="Atualize o formulário antes de enviar.")
 
     try:
         mappings = [
@@ -797,6 +1682,7 @@ def create_demand(
             f"Problema atual: {description}"
             f"\nPessoas afetadas: {affected_people or 'Não informadas'}"
             f"\nSituação existente: {current_situation or 'Não informada'}"
+            f"\nFrequência do problema: {problem_frequency}"
             f"\nPúblico beneficiado: {benefited_audience or 'Não informado'}"
             f"\n\nContexto técnico: {technical_context or 'Não informado'}"
             f"\nIntegrações: {integrations or 'Não informadas'}"
@@ -833,27 +1719,84 @@ def create_demand(
             ),
             custom_field_names=resolution.found_names,
         )
-        issue = writer.execute(wizard.to_create_demand_input(summary, resolution.custom_fields))
+        create_use_case = writer
+        if not current_user.demo and current_user.authenticated:
+            settings = ConfigManager().load()
+            create_use_case = CreateDemandUseCase(
+                _issue_writer_for(settings, current_user),
+                effective_tracker_id,
+            )
+        if submission_key:
+            fresh, previous_issue_id = OperationLedger().reserve(submission_key)
+            if not fresh:
+                if previous_issue_id:
+                    return RedirectResponse(f"/demands/{previous_issue_id}", status_code=303)
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Este envio já está em processamento ou teve resposta incerta. "
+                        "Consulte as demandas antes de tentar novamente."
+                    ),
+                )
+        issue = create_use_case.execute(
+            wizard.to_create_demand_input(summary, resolution.custom_fields)
+        )
+        if submission_key:
+            OperationLedger().complete(submission_key, issue.id)
     except ValidationError:
+        if submission_key:
+            OperationLedger().release(submission_key)
         return _demand_form_response(
             request,
             error_message="Revise os dados obrigatórios da demanda antes de continuar.",
             form_data=form_data,
-            projects=projects,
+            projects=form_projects,
             trackers=trackers,
             priorities=priorities,
             users=users,
         )
     except RedmineIssueCreationError as error:
+        if submission_key and error.status_code in {400, 401, 403, 404, 422}:
+            OperationLedger().release(submission_key)
         return _demand_form_response(
             request=request,
             error_message=error.user_message,
             form_data=form_data,
-            projects=projects,
+            projects=form_projects,
             trackers=trackers,
             priorities=priorities,
             users=users,
         )
+    upload_result = EvidenceAttachmentResult(0, (), (), ())
+    if validated_evidence:
+        settings = ConfigManager().load()
+        upload_result = AttachEvidenceUseCase(
+            _issue_writer_for(settings, current_user),
+            reader,
+        ).execute(issue.id, validated_evidence, origin="Registro da demanda")
+    settings = ConfigManager().load()
+    document_warning = _attach_process_document_for_completed_action(
+        reader,
+        _issue_writer_for(settings, current_user),
+        issue.id,
+        "registration-fiche",
+        current_user.name,
+    )
+    project_name = next(
+        (project.name for project in projects if project.id == project_id),
+        "Indisponível",
+    )
+    _notify_new_demand_for_triage(
+        request,
+        reader,
+        issue_id=issue.id,
+        fallback_title=issue.subject,
+        fallback_project=project_name,
+        requester=requester,
+    )
+    _sync_notifications(reader, issue.id)
+    if draft_id:
+        DemandDraftService().delete(draft_id, current_user.storage_key)
     return templates.TemplateResponse(
         request=request,
         name="demand_success.html",
@@ -863,10 +1806,7 @@ def create_demand(
             issue_url=f"{base_url}/issues/{issue.id}",
             tracking_url=f"/demands/{issue.id}",
             summary=summary,
-            project_name=next(
-                (project.name for project in projects if project.id == project_id),
-                "Indisponível",
-            ),
+            project_name=project_name,
             tracker_name=next(
                 (tracker.name for tracker in trackers if tracker.id == effective_tracker_id),
                 "Indisponível",
@@ -888,6 +1828,8 @@ def create_demand(
             due_date=due_date,
             created_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
             environment=ConfigManager().load().app_name,
+            upload_result=upload_result,
+            document_warning=document_warning,
         ),
     )
 
@@ -966,8 +1908,15 @@ def demands(
     assigned_to_id: str | None = None,
     status: str | None = None,
     classification: str | None = None,
+    view: str = "list",
     page: int = 1,
 ):
+    selected_view = "kanban" if view == "kanban" else "list"
+    selected_classification = (
+        "PDS 2.0"
+        if selected_view == "kanban" and classification in (None, "")
+        else classification
+    )
     reader, _, base_url = _services()
     center = DemandCenterService().list(
         reader,
@@ -980,8 +1929,11 @@ def demands(
             assigned_to_id=_optional_query_id(assigned_to_id),
             status=status if status in {"open", "closed"} else None,
             classification=(
-                classification if classification in {"PDS 2.0", "LEGADO SEMA"} else None
+                selected_classification
+                if selected_classification in {"PDS 2.0", "LEGADO SEMA"}
+                else None
             ),
+            view=selected_view,
             page=max(page, 1),
         ),
         base_url,
@@ -989,14 +1941,290 @@ def demands(
     return templates.TemplateResponse(
         request=request,
         name="demands.html",
+        context=_context(
+            request,
+            center=center,
+            kanban=(
+                KanbanService().build(center, reader, _current_user(request))
+                if selected_view == "kanban" and not center.error
+                else None
+            ),
+        ),
+    )
+
+
+@app.get("/my-demands")
+def my_demands(request: Request):
+    user = _current_user(request)
+    if user.demo:
+        return RedirectResponse("/demands", status_code=303)
+    if not user.authenticated:
+        raise HTTPException(status_code=403, detail="Identidade institucional não disponível.")
+    reader, _, base_url = _services()
+    center = DemandCenterService().personal(reader, user, base_url)
+    return templates.TemplateResponse(
+        request=request,
+        name="my_demands.html",
         context=_context(request, center=center),
     )
+
+
+@app.get("/demands/kanban-page")
+def demands_kanban_page(
+    request: Request,
+    text: str | None = None,
+    project_id: str | None = None,
+    status_id: str | None = None,
+    tracker_id: str | None = None,
+    priority_id: str | None = None,
+    assigned_to_id: str | None = None,
+    status: str | None = None,
+    classification: str | None = None,
+    page: int = 1,
+):
+    """Retorna somente os cards da página seguinte do quadro."""
+
+    reader, _, base_url = _services()
+    selected_classification = classification or "PDS 2.0"
+    center = DemandCenterService().list(
+        reader,
+        DemandFilters(
+            text=text,
+            project_id=_optional_query_id(project_id),
+            status_id=_optional_query_id(status_id),
+            tracker_id=_optional_query_id(tracker_id),
+            priority_id=_optional_query_id(priority_id),
+            assigned_to_id=_optional_query_id(assigned_to_id),
+            status=status if status in {"open", "closed"} else None,
+            classification=(
+                selected_classification
+                if selected_classification in {"PDS 2.0", "LEGADO SEMA"}
+                else None
+            ),
+            view="kanban",
+            page=max(page, 1),
+        ),
+        base_url,
+    )
+    if center.error:
+        raise HTTPException(status_code=503, detail=center.error)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/kanban_page.html",
+        context=_context(
+            request,
+            center=center,
+            kanban=KanbanService().build(center, reader, _current_user(request)),
+        ),
+    )
+
+
+@app.get("/demands/kanban-column")
+def demands_kanban_column(
+    request: Request,
+    column: str,
+    text: str | None = None,
+    project_id: str | None = None,
+    status_id: str | None = None,
+    tracker_id: str | None = None,
+    priority_id: str | None = None,
+    assigned_to_id: str | None = None,
+    status: str | None = None,
+    classification: str | None = None,
+    page: int = 1,
+):
+    """Carrega uma página limitada de uma única coluna do Kanban."""
+
+    reader, _, base_url = _services()
+    kanban_service = KanbanService()
+    kanban_column = kanban_service.column(column)
+    if reader is None or kanban_column is None:
+        raise HTTPException(status_code=404, detail="Coluna do Kanban não encontrada.")
+    _, _, statuses = reader.demand_options()
+    status_names = set(kanban_service.status_names_for_column(column))
+    status_ids = [
+        int(item.id) for item in statuses if str(item.name) in status_names
+    ]
+    selected_status_id = _optional_query_id(status_id)
+    if selected_status_id is not None:
+        status_ids = [
+            item_id for item_id in status_ids if item_id == selected_status_id
+        ]
+    if not status_ids:
+        return Response(
+            '<div data-kanban-column-fragment data-total="0"></div>',
+            media_type="text/html",
+        )
+    center = DemandCenterService().list(
+        reader,
+        DemandFilters(
+            text=text,
+            project_id=_optional_query_id(project_id),
+            status_id="|".join(str(item_id) for item_id in status_ids),
+            tracker_id=_optional_query_id(tracker_id),
+            priority_id=_optional_query_id(priority_id),
+            assigned_to_id=_optional_query_id(assigned_to_id),
+            status=status if status in {"open", "closed"} else None,
+            classification=(
+                classification
+                if classification in {"PDS 2.0", "LEGADO SEMA"}
+                else "PDS 2.0"
+            ),
+            view="kanban",
+            page=max(page, 1),
+        ),
+        base_url,
+    )
+    if center.error:
+        raise HTTPException(status_code=503, detail=center.error)
+    query = dict(request.query_params)
+    query["page"] = str(page + 1)
+    next_url = (
+        f"/demands/kanban-column?{urlencode(query)}"
+        if center.next_query
+        else None
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/kanban_column.html",
+        context=_context(
+            request,
+            center=center,
+            kanban=kanban_service.build(center, reader, _current_user(request)),
+            column=kanban_column,
+            next_url=next_url,
+        ),
+    )
+
+
+@app.get("/api/demands/{issue_id}/kanban-transition")
+def kanban_transition_preview(
+    request: Request,
+    issue_id: int,
+    target: str,
+    from_status: str,
+):
+    """Pré-valida um gesto do Kanban; não altera a issue nem a coluna."""
+
+    reader, _, _ = _services()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Redmine indisponível.")
+    try:
+        issue = reader.issue(issue_id)
+        observed_status = str(issue.status.get("name") or "")
+        if observed_status != from_status:
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "message": (
+                        "A demanda foi atualizada no Redmine. Recarregue o Kanban antes de mover."
+                    ),
+                },
+                status_code=409,
+            )
+        user = _current_user(request)
+        if not AuthorizationService().can(user, "view_demand", issue):
+            raise PermissionError("Você não participa do projeto desta demanda.")
+        preview = KanbanService().preview(issue, user, target)
+        form = InstitutionalFormService().forms().get(preview.action.action)
+        unresolved = (
+            [
+                requirement
+                for requirement in preview.gate.requirements
+                if not requirement.passed
+                and not (
+                    form is not None
+                    and GateService.form_can_supply(requirement.name, form.fields, issue)
+                )
+            ]
+            if preview.gate is not None
+            else []
+        )
+        if unresolved:
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "error": "gate_blocked",
+                    "message": (
+                        f"Movimentação bloqueada pelo {preview.gate.gate} — "
+                        f"{preview.gate.name}."
+                    ),
+                    "details": [
+                        requirement.message
+                        for requirement in unresolved
+                    ],
+                },
+                status_code=409,
+            )
+        return {
+            "ok": True,
+            "action": preview.action.action,
+            "label": preview.action.label,
+            "target": preview.target.label,
+            "requires_form": (
+                preview.action.action in InstitutionalFormService().forms()
+                or preview.action.requires_reason
+            ),
+            "url": f"/demands/{issue_id}?action={preview.action.action}",
+            "message": "Transição validada. Confirme a ação no formulário institucional.",
+        }
+    except PermissionError as error:
+        return JSONResponse(
+            {"ok": False, "error": "forbidden", "message": str(error)},
+            status_code=403,
+        )
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        return JSONResponse(
+            {"ok": False, "error": "invalid_transition", "message": str(error)},
+            status_code=422,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível confirmar o estado atual no Redmine.",
+        ) from None
 
 
 @app.get("/demands/{issue_id}")
 def demand_detail(request: Request, issue_id: int):
     reader, _, base_url = _services()
     detail = DemandCenterService().detail(reader, issue_id, base_url)
+    action_assignees: list[object] = []
+    action_priorities: list[object] = []
+    source_issue = None
+    if reader is not None and detail.issue is not None:
+        try:
+            source_issue = reader.issue(issue_id)
+            current_user = _current_user(request)
+            if (
+                (current_user.authenticated or _identity_enforced(ConfigManager().load()))
+                and not AuthorizationService().can(
+                    current_user, "view_demand", source_issue
+                )
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Você não participa do projeto desta demanda.",
+                )
+            project = source_issue.project
+            project_id = int(
+                project.get("id") if isinstance(project, dict) else getattr(project, "id")
+            )
+            memberships = reader.project_memberships(project_id)
+            action_assignees = sorted(
+                {
+                    membership.user.id: membership.user
+                    for membership in memberships
+                    if membership.user is not None
+                }.values(),
+                key=lambda member: member.name.casefold(),
+            )
+        except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
+            action_assignees = []
+        try:
+            action_priorities = list(reader.demand_options()[1])
+        except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
+            action_priorities = []
     traceability = None
     is_pds = bool(detail.issue and detail.issue.classification == "PDS 2.0")
     if not detail.error and is_pds:
@@ -1008,10 +2236,45 @@ def demand_detail(request: Request, issue_id: int):
     key = _demand_key(detail.issue.subject) if detail.issue and is_pds else None
     governance = _governance().snapshot(key) if key else None
     actions = (
-        RoleExperienceService().contextual_actions(_current_user(request), detail.issue.status)
+        RoleExperienceService().contextual_actions(
+            _current_user(request),
+            detail.issue.status,
+            source_issue,
+        )
         if detail.issue and is_pds
         else ()
     )
+    permission_context = None
+    if source_issue is not None and detail.issue and is_pds:
+        current_step = next(
+            (step for step in detail.workflow.steps if step.state == "current"),
+            None,
+        )
+        permission_context = PermissionCatalogService().for_demand(
+            _current_user(request),
+            source_issue,
+            detail.issue.status,
+            detail.issue.assignee,
+            detail.workflow.expected_owner,
+            current_step.gate if current_step else "—",
+        )
+    demand_health = (
+        DemandHealthService().build(
+            source_issue,
+            detail.workflow,
+            detail.documents,
+            _description_values(str(source_issue.description or "")),
+        )
+        if source_issue is not None and detail.workflow is not None and is_pds
+        else None
+    )
+    suspension_context = (
+        SuspensionService().current(source_issue, reader.demand_options()[2])
+        if source_issue is not None and reader is not None and detail.issue
+        and detail.issue.status == "Suspensa"
+        else None
+    )
+    form_service = InstitutionalFormService()
     return templates.TemplateResponse(
         request=request,
         name="demand_detail.html",
@@ -1021,13 +2284,277 @@ def demand_detail(request: Request, issue_id: int):
             engineering=traceability,
             governance=governance,
             contextual_actions=actions,
-            action_forms=InstitutionalFormService().forms(),
-            can_add_evidence=AuthorizationService().can(
-                _current_user(request), "add_evidence", detail.issue
+            permission_context=permission_context,
+            demand_health=demand_health,
+            suspension_context=suspension_context,
+            decision_responsible=_current_user(request).name,
+            action_forms=form_service.forms(),
+            action_assignees=action_assignees,
+            action_priorities=action_priorities,
+            action_prefill={
+                action: form_service.prefill(action, source_issue)
+                for action in form_service.forms()
+            },
+            analysis_context=_analysis_modal_context(detail.issue),
+            acceptance_context=_acceptance_criteria_context(detail.issue),
+            prioritization_context=_prioritization_context(detail.issue),
+            complement_evaluation=_complement_evaluation_context(detail.issue),
+            can_add_evidence=(
+                not _identity_enforced(ConfigManager().load())
+                or AuthorizationService().can(
+                    _current_user(request), "add_evidence", source_issue
+                )
             ),
+            upload_policy=_evidence_policy(),
         ),
         status_code=detail.status_code,
     )
+
+
+def _description_values(description: str) -> dict[str, str]:
+    labels = (
+        "Responsável pela decisão",
+        "Justificativa da priorização",
+        "Redução de risco / oportunidade",
+        "Urgência / criticidade temporal",
+        "Indicador WSJF adaptado",
+        "Recomendação da análise",
+        "Justificativa da recomendação",
+        "Valor para o negócio",
+        "Tamanho / esforço estimado",
+        "Faixa indicativa",
+        "Prioridade final",
+        "Alinhamento institucional",
+        "Data desejada para atendimento",
+        "Justificativa da urgência",
+        "Frequência do problema",
+        "Categoria Redmine",
+        "Benefício esperado",
+        "Impacto percebido",
+        "Público beneficiado",
+        "Contexto técnico",
+        "Situação existente",
+        "Problema atual",
+        "Pessoas afetadas",
+        "Legislação/normas",
+        "Critérios de aceite",
+        "Escopo inicial",
+        "Fora do escopo",
+        "Restrições e premissas",
+        "Data prevista",
+        "Área solicitante",
+        "Versão Redmine",
+        "Solicitante",
+        "Integrações",
+        "Dependências",
+        "Responsável",
+        "Prioridade",
+        "Evidências",
+        "Segurança",
+        "Objetivo",
+        "Benefício",
+        "Urgência",
+        "Tracker",
+        "Risco",
+        "Dados",
+        "Tipo",
+    )
+    label_pattern = "|".join(re.escape(label) for label in labels)
+    matches = list(re.finditer(rf"(?P<label>{label_pattern}):\s*", description, re.IGNORECASE))
+    values: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(description)
+        value = description[match.end() : end].strip()
+        value = re.split(r"\s+##", value, maxsplit=1)[0].strip()
+        if value:
+            values[match.group("label").strip().casefold()] = value
+    for raw_line in description.splitlines():
+        line = raw_line.strip().lstrip("#").strip()
+        if ":" not in line:
+            continue
+        label, value = line.split(":", 1)
+        if label.strip() and value.strip() and label.strip().casefold() not in values:
+            values[label.strip().casefold()] = value.strip()
+    return values
+
+
+def _acceptance_criteria_context(issue: object | None) -> dict[str, object]:
+    if issue is None:
+        return {"items": (), "serialized": ""}
+    custom = {name.casefold(): value for name, value in issue.custom_fields}
+    raw = custom.get("critérios de aceite", "") or _description_values(
+        str(getattr(issue, "description", "") or "")
+    ).get("critérios de aceite", "")
+    return {
+        "items": AcceptanceCriteriaService().parse(raw),
+        "serialized": raw,
+    }
+
+
+def _prioritization_context(issue: object | None) -> dict[str, str]:
+    if issue is None:
+        return {}
+    values: dict[str, str] = {}
+    for journal in issue.journals:
+        values.update(_description_values(journal.notes or ""))
+    aliases = {
+        "business_value": "valor para o negócio",
+        "urgency": "urgência / criticidade temporal",
+        "risk_reduction": "redução de risco / oportunidade",
+        "size": "tamanho / esforço estimado",
+        "score": "indicador wsjf adaptado",
+        "recommendation": "faixa indicativa",
+        "analysis_recommendation": "recomendação da análise",
+        "analysis_justification": "justificativa da recomendação",
+    }
+    result = {key: values.get(label, "") for key, label in aliases.items()}
+    result["final_priority"] = issue.priority
+    result["responsible"] = issue.assignee if issue.assignee != "Não informado" else ""
+    return result
+
+
+def _analysis_modal_context(issue: object | None) -> dict[str, object]:
+    if issue is None:
+        return {}
+    description = _description_values(str(getattr(issue, "description", "") or ""))
+    custom = {name.casefold(): value for name, value in issue.custom_fields}
+
+    def value(*names: str, fallback: str = "") -> str:
+        for name in names:
+            key = name.casefold()
+            found = custom.get(key) or description.get(key)
+            if found and found not in {"Não informado", "Não informada", "Não informadas"}:
+                return found
+        return fallback
+
+    impact = value("Impacto percebido")
+    urgency = value("Urgência Declarada", "Urgência", fallback=issue.priority)
+    risk = value("Risco percebido", "Risco")
+
+    def score(source: str, mapping: tuple[tuple[str, int], ...]) -> str:
+        normalized = source.casefold()
+        return str(next((number for label, number in mapping if label in normalized), ""))
+
+    return {
+        "summary": (
+            ("Título", issue.subject),
+            ("Área solicitante", issue.area),
+            ("Solicitante", value("Solicitante", fallback=issue.author)),
+            ("Projeto", issue.project),
+            ("Tipo da demanda", issue.tracker),
+            ("Impacto percebido", impact or "Não informado"),
+            ("Urgência declarada", urgency or "Não informada"),
+            ("Prioridade declarada", issue.priority),
+            ("Benefício principal", value("Benefício", fallback="Não informado")),
+            (
+                "Data desejada",
+                value("Data desejada para atendimento", "Data prevista", fallback="Não informada"),
+            ),
+            ("Evidências existentes", f"{len(issue.attachments)} arquivo(s)"),
+        ),
+        "prefill": {
+            "refined_problem": value("Problema atual"),
+            "refined_objective": value("Objetivo", "Objetivo da demanda"),
+            "audience": value("Público beneficiado", "Pessoas afetadas"),
+            "benefit": value("Benefício Esperado", "Benefício"),
+            "justification": "\n".join(
+                item
+                for item in (
+                    value("Situação existente"),
+                    value("Justificativa da urgência"),
+                )
+                if item
+            ),
+            "acceptance_criteria": value("Critérios de Aceite"),
+            "scope": value("Escopo inicial"),
+            "out_of_scope": value("Fora do escopo"),
+            "dependencies": value("Dependências"),
+            "restrictions": value("Restrições e premissas", "Legislação/normas"),
+            "technical_context": value("Contexto técnico", "Integrações"),
+            "security": value("Segurança", "Dados"),
+            "risk": risk,
+            "responsible": issue.assignee if issue.assignee != "Não informado" else "",
+        },
+        "suggestions": {
+            "business_value": score(
+                impact,
+                (("muito alto", 5), ("alto", 4), ("moderado", 3), ("médio", 3), ("baixo", 2)),
+            ),
+            "urgency": score(
+                urgency,
+                (
+                    ("imediata", 5),
+                    ("urgente", 5),
+                    ("alta", 4),
+                    ("moderada", 3),
+                    ("normal", 3),
+                    ("baixa", 2),
+                ),
+            ),
+            "risk_reduction": score(
+                risk,
+                (
+                    ("crítico", 5),
+                    ("muito alto", 5),
+                    ("alto", 4),
+                    ("moderado", 3),
+                    ("médio", 3),
+                    ("baixo", 2),
+                ),
+            ),
+        },
+    }
+
+
+def _complement_evaluation_context(issue: object | None) -> dict[str, object]:
+    if issue is None:
+        return {}
+    request_data: dict[str, str] | None = None
+    response_data: dict[str, str] | None = None
+    for journal in issue.journals:
+        notes = journal.notes or ""
+        if "Operação governada — Pendências:" in notes:
+            raw = notes.split("Operação governada — Pendências:", 1)[1].strip()
+            fields = _description_values(raw)
+            request_data = {
+                "motive": fields.get("motivo da complementação", "Não informado"),
+                "request": fields.get("o que precisa ser complementado", raw),
+                "guidance": fields.get("orientação ao demandante", "Não informada"),
+                "due_date": fields.get("prazo sugerido para resposta", "Não informado"),
+                "user": journal.user,
+                "date": journal.created_at,
+            }
+            response_data = None
+        elif request_data and "Operação governada — Complementação respondida:" in notes:
+            response_data = {
+                "response": notes.split(
+                    "Operação governada — Complementação respondida:", 1
+                )[1].strip(),
+                "user": journal.user,
+                "date": journal.created_at,
+            }
+    if not request_data or not response_data:
+        return {}
+    response_date = response_data["date"]
+    attachments = [
+        attachment
+        for attachment in issue.attachments
+        if attachment.created_at != "Indisponível" and attachment.created_at >= response_date
+    ]
+    return {
+        "request": request_data,
+        "response": response_data,
+        "attachments": attachments,
+    }
+    if not request_data or not response_data:
+        return {}
+    response_date = response_data["date"]
+    attachments = tuple(
+        item
+        for item in issue.attachments
+        if item.created_at == "Indisponível" or item.created_at >= response_date
+    )
+    return {"request": request_data, "response": response_data, "attachments": attachments}
 
 
 def _process_document_context(request: Request, issue_id: int, document_key: str):
@@ -1066,6 +2593,7 @@ def process_document(request: Request, issue_id: int, document_key: str):
             document=data,
             document_key=document_key,
             filename=filename,
+            expected_updated_on=issue.updated_on or "",
             can_attach=can_attach,
             redmine_url=base_url,
             print_mode=False,
@@ -1105,13 +2633,25 @@ def download_process_document(request: Request, issue_id: int, document_key: str
 
 
 @app.post("/demands/{issue_id}/documents/{document_key}/attach")
-def attach_process_document(request: Request, issue_id: int, document_key: str):
+def attach_process_document(
+    request: Request,
+    issue_id: int,
+    document_key: str,
+    expected_updated_on: str | None = Form(None),
+):
     reader, issue, service, data, filename, base_url = _process_document_context(
         request, issue_id, document_key
     )
     user = _current_user(request)
     if not AuthorizationService().can(user, service.required_action(document_key), issue):
         raise HTTPException(status_code=403, detail="Seu perfil não pode gerar este documento.")
+    if expected_updated_on is not None and expected_updated_on != (issue.updated_on or ""):
+        raise HTTPException(
+            status_code=409,
+            detail="A demanda foi alterada. Atualize o documento antes de anexar.",
+        )
+    if expected_updated_on is None and request.headers.get("sec-fetch-site"):
+        raise HTTPException(status_code=409, detail="Atualize o documento antes de anexar.")
     eligible = next(
         (item for item in service.catalog(issue) if item.definition.key == document_key),
         None,
@@ -1122,7 +2662,7 @@ def attach_process_document(request: Request, issue_id: int, document_key: str):
             detail="O documento ainda não está disponível nesta etapa do processo.",
         )
     settings = ConfigManager().load()
-    writer = IssueWriter(settings.redmine_url, settings.redmine_api_key)
+    writer = _issue_writer_for(settings, user)
     try:
         writer.upload_and_attach(
             issue_id,
@@ -1166,9 +2706,9 @@ def attach_process_document(request: Request, issue_id: int, document_key: str):
 async def attach_external_evidence(
     request: Request,
     issue_id: int,
-    evidence: UploadFile = File(...),
+    evidence: list[UploadFile] = File(...),
 ):
-    """Valida e associa uma evidência externa à issue oficial no Redmine."""
+    """Valida e associa evidências externas à issue oficial no Redmine."""
 
     reader, _, _ = _services()
     if reader is None:
@@ -1178,25 +2718,72 @@ async def attach_external_evidence(
     if not AuthorizationService().can(user, "add_evidence", issue):
         raise HTTPException(status_code=403, detail="Seu perfil não pode anexar evidências.")
     try:
-        validated = EvidenceUploadService().validate(
-            evidence.filename,
-            evidence.content_type,
-            await evidence.read(EvidenceUploadService.MAX_SIZE + 1),
+        validated = _validated_evidence_files(evidence)
+    except EvidenceBatchValidationError as error:
+        return templates.TemplateResponse(
+            request=request,
+            name="evidence_upload_result.html",
+            context=_context(
+                request,
+                issue=issue,
+                result=None,
+                upload_errors=error.errors,
+                upload_policy=_evidence_policy(),
+            ),
+            status_code=422,
         )
-    except EvidenceValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    except InstitutionalPriorityValidationError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "institutional_priority_invalid",
+                "message": str(error),
+                "details": [str(error)],
+                "field_errors": {"final_priority": str(error)},
+            },
+            status_code=422,
+        )
+    except AcceptanceCriteriaValidationError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "acceptance_criteria_invalid",
+                "message": str(error),
+                "details": [str(error)],
+                "field_errors": {"acceptance_criteria": str(error)},
+            },
+            status_code=422,
+        )
+    except InstitutionalPriorityValidationError as error:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "institutional_priority_invalid",
+                "message": str(error),
+                "details": [str(error)],
+            },
+            status_code=422,
+        )
     settings = ConfigManager().load()
-    writer = IssueWriter(settings.redmine_url, settings.redmine_api_key)
-    try:
-        writer.upload_and_attach(
-            issue_id,
-            validated.content,
-            validated.filename,
-            content_type=validated.content_type,
-            notes=f"Evidência externa anexada via GovFlow por {user.name}.",
+    status = issue.status
+    status_name = status.get("name") if isinstance(status, dict) else status.name
+    result = AttachEvidenceUseCase(
+        _issue_writer_for(settings, user),
+        reader,
+    ).execute(issue_id, validated, origin=f"Etapa {status_name}")
+    if result.failed:
+        return templates.TemplateResponse(
+            request=request,
+            name="evidence_upload_result.html",
+            context=_context(
+                request,
+                issue=issue,
+                result=result,
+                upload_errors={},
+                upload_policy=_evidence_policy(),
+            ),
+            status_code=200,
         )
-    except RedmineIssueUpdateError as error:
-        raise HTTPException(status_code=503, detail=error.user_message) from error
     return RedirectResponse(f"/demands/{issue_id}#documents", status_code=303)
 
 
@@ -1279,9 +2866,38 @@ def projects(request: Request, q: str | None = None, page: int = 1):
     )
 
 
+@app.get("/portfolio")
+def portfolio(
+    request: Request,
+    period: int | None = 90,
+    project_id: int | None = None,
+    assigned_to_id: int | None = None,
+    priority_id: int | None = None,
+    status: str | None = None,
+    gate: str | None = None,
+):
+    reader, _, _ = _services()
+    management = ManagementDashboardService().build(
+        reader,
+        _current_user(request),
+        ManagementDashboardFilters(
+            period_days=period if period in {7, 30, 90, 180, 365} else None,
+            project_id=project_id,
+            assigned_to_id=assigned_to_id,
+            priority_id=priority_id,
+            status=status,
+            gate=gate,
+        ),
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="portfolio.html",
+        context=_context(request, management=management),
+    )
+
+
 @app.get("/projects/{project_id}")
 def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
-    del tab
     reader, _, base_url = _services()
     try:
         detail = ProjectCenterService().detail(reader, project_id, base_url)
@@ -1292,10 +2908,35 @@ def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
         ) from None
     if detail is None:
         raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    project_dashboard = ManagementDashboardService().build(
+        reader,
+        _current_user(request),
+        ManagementDashboardFilters(
+            period_days=None,
+            project_id=detail.project.id,
+        ),
+    )
+    allowed_tabs = {
+        "overview",
+        "demands",
+        "kanban",
+        "indicators",
+        "gates",
+        "risks",
+        "team",
+        "releases",
+        "evidence",
+    }
+    selected_tab = tab if tab in allowed_tabs else "overview"
     return templates.TemplateResponse(
         request=request,
         name="project_detail.html",
-        context=_context(request, detail=detail),
+        context=_context(
+            request,
+            detail=detail,
+            project_dashboard=project_dashboard,
+            selected_tab=selected_tab,
+        ),
     )
 
 
@@ -1379,6 +3020,48 @@ def governance_gates(request: Request, state: str | None = None):
     )
 
 
+@app.get("/governance/profiles")
+def governance_profiles(
+    request: Request,
+    role: str | None = None,
+    stage: str | None = None,
+    gate: str | None = None,
+):
+    service = PermissionCatalogService()
+    all_profiles = service.profiles()
+    profiles = list(all_profiles)
+    if role:
+        profiles = [item for item in profiles if item.role.value == role]
+    if stage:
+        profiles = [item for item in profiles if stage in item.stages]
+    if gate:
+        profiles = [item for item in profiles if gate in item.gates]
+    current_user = _current_user(request)
+    project_names: dict[int, str] = {}
+    if not current_user.demo and current_user.project_roles:
+        reader, _, _ = _services()
+        if reader is not None:
+            try:
+                project_names = {int(item.id): str(item.name) for item in reader.projects()}
+            except (AttributeError, httpx.HTTPError, TypeError, ValueError):
+                project_names = {}
+    return templates.TemplateResponse(
+        request=request,
+        name="governance_profiles.html",
+        context=_context(
+            request,
+            profiles=profiles,
+            all_profiles=all_profiles,
+            my_permissions=service.for_user(current_user, project_names),
+            filters={"role": role or "", "stage": stage or "", "gate": gate or ""},
+            stage_options=tuple(
+                dict.fromkeys(stage for item in all_profiles for stage in item.stages)
+            ),
+            gate_options=tuple(f"G{index}" for index in range(1, 9)),
+        ),
+    )
+
+
 @app.get("/governance/inconsistencies")
 def governance_inconsistencies(request: Request, severity: str | None = None):
     items = _governance().inconsistencies()
@@ -1400,6 +3083,35 @@ def governance_traceability(request: Request, demand_key: str):
         request=request,
         name="governance_traceability.html",
         context=_context(request, snapshot=service.snapshot(demand_key)),
+    )
+
+
+@app.get("/demands/{issue_id}/traceability")
+def demand_traceability(request: Request, issue_id: int):
+    reader, _, base_url = _services()
+    detail = DemandCenterService().detail(reader, issue_id, base_url)
+    if detail.error or detail.issue is None:
+        raise HTTPException(status_code=detail.status_code, detail=detail.error)
+    if detail.issue.classification != "PDS 2.0" or detail.workflow is None:
+        raise HTTPException(
+            status_code=404, detail="Rastreabilidade PDS indisponível para esta demanda."
+        )
+    try:
+        source_issue = reader.issue(issue_id)
+    except httpx.HTTPError as error:
+        raise HTTPException(
+            status_code=503, detail="Não foi possível consultar a demanda no Redmine."
+        ) from error
+    user = _current_user(request)
+    if (
+        user.authenticated or _identity_enforced(ConfigManager().load())
+    ) and not AuthorizationService().can(user, "view_demand", source_issue):
+        raise HTTPException(status_code=403, detail="Você não participa do projeto desta demanda.")
+    trace = DemandTraceabilityService().build(source_issue, detail.workflow)
+    return templates.TemplateResponse(
+        request=request,
+        name="demand_traceability.html",
+        context=_context(request, trace=trace, detail=detail),
     )
 
 

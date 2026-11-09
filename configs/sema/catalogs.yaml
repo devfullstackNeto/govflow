@@ -1,0 +1,31 @@
+apiVersion: govflow/v1
+kind: GovFlowCatalogs
+metadata:
+  name: sema-institutional-catalogs
+  description: Catálogo canônico ativo para registro de novas demandas PDS.
+spec:
+  areas:
+    - id: licenciamento
+      name: Superintendência de Licenciamento
+      active: true
+      aliases: []
+    - id: fiscalizacao
+      name: Superintendência de Fiscalização
+      active: true
+      aliases: []
+    - id: tecnologia
+      name: Coordenadoria de Tecnologia da Informação
+      active: true
+      aliases: [CSTI, CSTI / SEMA]
+    - id: planejamento
+      name: Coordenadoria de Planejamento
+      active: true
+      aliases: []
+  systems:
+    - {id: sgla, name: SGLA, area: licenciamento, active: true}
+    - {id: portal, name: Portal de Serviços, area: tecnologia, active: true}
+    - {id: fiscalizacao, name: Sistema de Fiscalização, area: fiscalizacao, active: true}
+    - {id: govflow, name: GovFlow, area: tecnologia, active: true}
+  demand_types: [Evolução, Correção, Sustentação, Projeto]
+  benefits: [Redução de esforço manual, Transparência, Conformidade, Qualidade do serviço, Eficiência operacional]
+  risks: [Baixo, Médio, Alto, Crítico]

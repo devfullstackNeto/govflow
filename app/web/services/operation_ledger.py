@@ -1,0 +1,44 @@
+"""Reserva durável para impedir recriação após reenvio incerto do navegador."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+
+class OperationLedger:
+    def __init__(self, path: Path = Path(".govflow/operations.sqlite3")) -> None:
+        self.path = path
+
+    def reserve(self, key: str) -> tuple[bool, int | None]:
+        """Retorna se a reserva é nova e o ID já confirmado, quando existir."""
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self.path, timeout=10) as database:
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, issue_id INTEGER)"
+            )
+            cursor = database.execute(
+                "INSERT OR IGNORE INTO operations (key, issue_id) VALUES (?, NULL)", (key,)
+            )
+            if cursor.rowcount:
+                return True, None
+            row = database.execute(
+                "SELECT issue_id FROM operations WHERE key = ?", (key,)
+            ).fetchone()
+            return False, row[0] if row else None
+
+    def complete(self, key: str, issue_id: int) -> None:
+        with sqlite3.connect(self.path, timeout=10) as database:
+            database.execute(
+                "UPDATE operations SET issue_id = ? WHERE key = ? AND issue_id IS NULL",
+                (issue_id, key),
+            )
+
+    def release(self, key: str) -> None:
+        """Libera apenas erros conhecidos antes da criação da issue."""
+
+        with sqlite3.connect(self.path, timeout=10) as database:
+            database.execute(
+                "DELETE FROM operations WHERE key = ? AND issue_id IS NULL", (key,)
+            )

@@ -52,9 +52,9 @@ spec:
     - {name: Parecer Fiscal, field_format: text}
     - {name: Medição, field_format: string}
   workflow:
-    Triagem e Atendimento: [[Nova, Em Triagem], [Nova, Em Complementação], [Nova, Cancelada], [Em Complementação, Em Triagem], [Em Complementação, Cancelada]]
-    Analista Técnico: [[Em Triagem, Em Análise], [Em Triagem, Em Complementação], [Em Triagem, Duplicada], [Em Triagem, Cancelada], [Em Análise, Priorizada], [Em Análise, Em Complementação], [Em Análise, Suspensa], [Em Análise, Rejeitada], [Em Análise, Cancelada]]
-    Gerente: [[Priorizada, Planejada], [Priorizada, Suspensa], [Priorizada, Cancelada], [Planejada, Suspensa], [Planejada, Cancelada], [Encerrada, Em Triagem]]
+    Triagem e Atendimento: [[Nova, Em Triagem], [Nova, Em Complementação], [Nova, Cancelada], [Em Complementação, Em Triagem], [Em Complementação, Cancelada], [Suspensa, Em Análise], [Suspensa, Priorizada], [Suspensa, Planejada]]
+    Analista Técnico: [[Em Triagem, Em Análise], [Em Triagem, Em Complementação], [Em Triagem, Duplicada], [Em Triagem, Cancelada], [Em Análise, Priorizada], [Em Análise, Em Complementação], [Em Análise, Suspensa], [Suspensa, Em Análise], [Suspensa, Priorizada], [Suspensa, Planejada], [Em Análise, Rejeitada], [Em Análise, Cancelada]]
+    Gerente: [[Priorizada, Planejada], [Priorizada, Suspensa], [Priorizada, Cancelada], [Planejada, Suspensa], [Planejada, Cancelada], [Suspensa, Em Análise], [Suspensa, Priorizada], [Suspensa, Planejada], [Encerrada, Em Triagem]]
     Executor e Fábrica: [[Planejada, Em Execução], [Em Execução, Em Validação Técnica], [Em Execução, Em Correção], [Em Execução, Bloqueada], [Em Correção, Em Execução], [Em Correção, Em Validação Técnica], [Em Correção, Bloqueada], [Bloqueada, Em Execução]]
     Validador Técnico: [[Em Validação Técnica, Em Homologação], [Em Validação Técnica, Em Correção], [Em Validação Técnica, Rejeitada], [Em Validação Técnica, Bloqueada]]
     Homologador: [[Em Homologação, Pronta para Implantação], [Em Homologação, Em Correção], [Em Homologação, Bloqueada], [Em Homologação, Rejeitada], [Pronta para Implantação, Implantada], [Pronta para Implantação, Bloqueada]]

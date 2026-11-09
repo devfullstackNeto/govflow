@@ -48,7 +48,11 @@ def test_command_endpoint_returns_403_before_any_write_for_forbidden_role(monkey
     client = TestClient(main.app)
     client.cookies.set("govflow_demo_role", "Demandante")
 
-    response = client.post("/demands/18/commands", data={"action": "technical_validate"})
+    response = client.post(
+        "/demands/18/commands",
+        data={"action": "technical_validate"},
+        headers={"Origin": "http://testserver"},
+    )
 
     assert response.status_code == 403
     assert response.headers["content-type"].startswith("application/json")
@@ -92,6 +96,20 @@ def test_invalid_command_returns_json_instead_of_an_html_error_page(monkeypatch)
     assert "<!doctype" not in response.text.lower()
 
 
+def test_stale_browser_command_is_rejected_before_writing(monkeypatch) -> None:
+    writer = _configure(monkeypatch)
+
+    response = TestClient(main.app).post(
+        "/demands/18/commands",
+        data={"action": "comment", "notes": "Não gravar", "expected_updated_on": "antigo"},
+        headers={"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"},
+    )
+
+    assert response.status_code == 409
+    assert "Atualize a página" in response.json()["message"]
+    assert writer.calls == []
+
+
 def test_action_script_handles_non_json_response_without_exposing_raw_html() -> None:
     response = TestClient(main.app).get("/static/js/demand_actions.js")
 
@@ -100,4 +118,8 @@ def test_action_script_handles_non_json_response_without_exposing_raw_html() -> 
     assert "return await response.json()" in response.text
     assert "if (!contentType.includes" in response.text
     assert "Consulte o diagnóstico ou tente novamente" in response.text
+    assert 'fetch(form.getAttribute("action")' in response.text
+    assert "showRequiredSummary" in response.text
+    assert "campo(s) obrigatório(s)" in response.text
+    assert "form.noValidate = true" in response.text
     assert "Unexpected token" not in response.text

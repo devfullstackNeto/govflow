@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from math import ceil
 from urllib.parse import urlencode
 
 import httpx
 
+from app.modules.identity import CurrentUser
 from app.modules.redmine.application.issue_classification_service import (
     IssueClassification,
     IssueClassificationService,
@@ -23,7 +25,12 @@ from app.web.services.process_document_service import (
     ProcessDocumentService,
     ProcessDocumentView,
 )
-from app.web.services.workflow_progress_service import WorkflowProgress, WorkflowProgressService
+from app.web.services.workflow_progress_service import (
+    EXPECTED_OWNER,
+    NEXT_ACTION,
+    WorkflowProgress,
+    WorkflowProgressService,
+)
 
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 25
@@ -33,15 +40,17 @@ PAGE_SIZE = 25
 class DemandFilters:
     text: str | None = None
     project_id: int | None = None
-    status_id: int | None = None
+    status_id: int | str | None = None
     tracker_id: int | None = None
     priority_id: int | None = None
     assigned_to_id: int | None = None
     status: str | None = None
     classification: str | None = None
+    view: str = "list"
     page: int = 1
 
-    def query_string(self, page: int | None = None) -> str:
+    def query_string(self, page: int | None = None, view: str | None = None) -> str:
+        selected_view = self.view if view is None else view
         values: dict[str, int | str | None] = {
             "text": self.text,
             "project_id": self.project_id,
@@ -51,6 +60,7 @@ class DemandFilters:
             "assigned_to_id": self.assigned_to_id,
             "status": self.status,
             "classification": self.classification,
+            "view": selected_view if selected_view == "kanban" else None,
         }
         current_page = page if page is not None else self.page
         if current_page > 1:
@@ -74,6 +84,10 @@ class DemandView:
     redmine_url: str | None
     area: str
     classification: str
+    next_action: str | None
+    expected_owner: str | None
+    macro_stage: str | None
+    operational_state: str | None
 
 
 @dataclass(frozen=True)
@@ -97,8 +111,26 @@ class AttachmentView:
     filesize: int | None
     content_type: str | None
     content_url: str | None
+    description: str | None
     created_at: str
     author: str
+
+    @property
+    def origin(self) -> str:
+        prefix = "GovFlow Evidence | origin="
+        if self.description and self.description.startswith(prefix):
+            return self.description.removeprefix(prefix).strip() or "Não informada"
+        return "Não informada"
+
+    @property
+    def previewable(self) -> bool:
+        return (self.content_type or "").casefold() in {
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "text/plain",
+        }
 
 
 @dataclass(frozen=True)
@@ -108,6 +140,11 @@ class DemandDetailView(DemandView):
     journals: list[JournalView]
     relations: list[RelationView]
     attachments: list[AttachmentView]
+
+    @property
+    def external_evidence(self) -> list[AttachmentView]:
+        prefix = f"DEMANDA-{self.id}_"
+        return [item for item in self.attachments if not item.filename.startswith(prefix)]
 
 
 @dataclass(frozen=True)
@@ -122,6 +159,7 @@ class DemandCenterData:
     total_count: int
     total_pages: int
     error: str | None
+    source_issues: dict[int, object] = dataclass_field(default_factory=dict)
 
     @property
     def previous_query(self) -> str | None:
@@ -175,6 +213,9 @@ class DemandCenterService:
                 total_count=total_count,
                 total_pages=max(1, ceil(total_count / PAGE_SIZE)),
                 error=None,
+                source_issues={
+                    int(self._value(issue, "id") or 0): issue for issue in issues
+                },
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             LOGGER.warning(
@@ -182,6 +223,72 @@ class DemandCenterService:
                 type(error).__name__,
             )
             return self._empty(filters, "Não foi possível consultar as demandas no Redmine.")
+
+    def personal(
+        self,
+        reader: RedmineReadService | None,
+        user: CurrentUser,
+        redmine_url: str | None,
+    ) -> DemandCenterData:
+        """Lista demandas criadas pelo usuário ou atualmente atribuídas a ele."""
+
+        filters = DemandFilters(classification=IssueClassification.PDS.value)
+        if reader is None:
+            return self._empty(filters, "Redmine não configurado.")
+        if not user.authenticated or user.redmine_user_id is None:
+            return self._empty(filters, "Identidade institucional não disponível.")
+        try:
+            projects, priorities, statuses = reader.demand_options()
+            trackers = reader.trackers()
+            tracker_filter = self._classifier.tracker_filter(
+                IssueClassification.PDS,
+                trackers,
+            )
+            common = {
+                "limit": 100,
+                "offset": 0,
+                "status_id": "*",
+                "tracker_id": tracker_filter,
+                "sort": "updated_on:desc",
+            }
+            authored = reader.issues_page(
+                **common,
+                author_id=user.redmine_user_id,
+            ).issues
+            assigned = reader.issues_page(
+                **common,
+                assigned_to_id=user.redmine_user_id,
+            ).issues
+            unique = {
+                int(self._value(issue, "id") or 0): issue for issue in (*authored, *assigned)
+            }
+            issues = sorted(
+                unique.values(),
+                key=lambda issue: str(self._value(issue, "updated_on") or ""),
+                reverse=True,
+            )
+            project_ids = user.project_ids
+            return DemandCenterData(
+                issues=[self._view(issue, redmine_url) for issue in issues],
+                projects=[project for project in projects if int(project.id) in project_ids],
+                statuses=statuses,
+                trackers=trackers,
+                priorities=priorities,
+                users=[user],
+                filters=filters,
+                total_count=len(issues),
+                total_pages=1,
+                error=None,
+                source_issues={
+                    int(self._value(issue, "id") or 0): issue for issue in issues
+                },
+            )
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as error:
+            LOGGER.warning(
+                "Falha sanitizada ao consultar Minhas Demandas: %s",
+                type(error).__name__,
+            )
+            return self._empty(filters, "Não foi possível consultar suas demandas no Redmine.")
 
     def detail(
         self,
@@ -275,6 +382,19 @@ class DemandCenterService:
                 IssueClassification(filters.classification),
                 trackers,
             )
+        direct_id = re.fullmatch(r"\s*#?(\d+)\s*", filters.text or "")
+        if direct_id:
+            try:
+                issue = reader.issue(int(direct_id.group(1)))
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code == 404:
+                    return [], 0
+                raise
+            return (
+                ([issue], 1)
+                if self._matches_direct_filters(issue, filters, tracker_id)
+                else ([], 0)
+            )
         page = reader.issues_page(
             limit=PAGE_SIZE,
             offset=(filters.page - 1) * PAGE_SIZE,
@@ -287,6 +407,34 @@ class DemandCenterService:
         )
         return page.issues, page.total_count
 
+    def _matches_direct_filters(
+        self,
+        issue: object,
+        filters: DemandFilters,
+        tracker_id: int | str | None,
+    ) -> bool:
+        """Mantém os filtros ativos ao resolver uma busca exata por ID."""
+
+        expected = (
+            ("project", filters.project_id),
+            ("status", filters.status_id),
+            ("tracker", tracker_id),
+            ("priority", filters.priority_id),
+            ("assigned_to", filters.assigned_to_id),
+        )
+        for attribute, selected_id in expected:
+            if selected_id is None:
+                continue
+            observed = self._value(self._value(issue, attribute), "id")
+            accepted_ids = str(selected_id).split("|")
+            if str(observed) not in accepted_ids:
+                return False
+        if filters.status:
+            is_closed = self._value(self._value(issue, "status"), "is_closed")
+            if is_closed is not None and bool(is_closed) != (filters.status == "closed"):
+                return False
+        return True
+
     def _view(self, issue: object, redmine_url: str | None) -> DemandView:
         custom_fields = self._custom_fields(issue)
         area = next(
@@ -297,12 +445,14 @@ class DemandCenterService:
             ),
             "Não informada",
         )
+        classification = self._classifier.classify(issue)
+        status = self._name(self._value(issue, "status"))
         return DemandView(
             id=int(self._value(issue, "id") or 0),
             subject=str(self._value(issue, "subject") or "Sem assunto"),
             project=self._name(self._value(issue, "project")),
             tracker=self._name(self._value(issue, "tracker")),
-            status=self._name(self._value(issue, "status")),
+            status=status,
             priority=self._name(self._value(issue, "priority")),
             assignee=self._name(self._value(issue, "assigned_to")),
             author=self._name(self._value(issue, "author")),
@@ -310,7 +460,28 @@ class DemandCenterService:
             updated_at=str(self._value(issue, "updated_on") or "Indisponível"),
             redmine_url=redmine_url,
             area=area,
-            classification=self._classifier.classify(issue).value,
+            classification=classification.value,
+            next_action=(
+                NEXT_ACTION.get(status, "Consultar o status no Redmine")
+                if classification is IssueClassification.PDS
+                else None
+            ),
+            expected_owner=(
+                EXPECTED_OWNER.get(status, "Responsável não definido")
+                if classification is IssueClassification.PDS
+                else None
+            ),
+            macro_stage=(
+                WorkflowProgressService.macro_stage_label(status)
+                if classification is IssueClassification.PDS
+                else None
+            ),
+            operational_state=(
+                status
+                if classification is IssueClassification.PDS
+                and status in {"Em Complementação", "Em Correção", "Bloqueada", "Suspensa"}
+                else None
+            ),
         )
 
     def _custom_fields(self, issue: object) -> list[tuple[str, str]]:
@@ -372,6 +543,11 @@ class DemandCenterService:
                 content_url=(
                     str(self._value(item, "content_url"))
                     if self._value(item, "content_url")
+                    else None
+                ),
+                description=(
+                    str(self._value(item, "description"))
+                    if self._value(item, "description")
                     else None
                 ),
                 created_at=str(self._value(item, "created_on") or "Indisponível"),

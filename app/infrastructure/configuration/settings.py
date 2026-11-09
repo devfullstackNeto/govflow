@@ -22,9 +22,18 @@ class Settings(BaseSettings):
     redmine_api_key: str | None = Field(default=None, exclude=True)
     redmine_tracker_id: int | None = None
     redmine_tracker_name: str = "Demanda"
+    upload_max_file_size: int = 10 * 1024 * 1024
+    upload_max_files: int = 10
+    upload_max_total_size: int = 50 * 1024 * 1024
     engineering_provider: str = "demo"
     demo_mode: bool = False
     presentation_mode: bool = False
+    identity_provider: str = "disabled"
+    identity_trusted_proxy: bool = False
+    identity_header_login: str = "X-Forwarded-User"
+    identity_session_secret: str | None = Field(default=None, exclude=True)
+    identity_session_cookie: str = "govflow_identity_session"
+    identity_session_ttl: int = 8 * 60 * 60
     enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
     enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
     enterprise_architect_token: str | None = Field(default=None, exclude=True)
@@ -32,6 +41,16 @@ class Settings(BaseSettings):
     enterprise_architect_verify_tls: bool = True
     enterprise_architect_circuit_failures: int = 3
     enterprise_architect_circuit_reset_seconds: float = 30.0
+    smtp_enabled: bool = True
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = Field(default=None, exclude=True)
+    smtp_password: str | None = Field(default=None, exclude=True)
+    smtp_from: str | None = None
+    smtp_tls: bool = True
+    smtp_timeout: float = 5.0
+    demo_email_recipient: str | None = None
+    notification_store_path: Path = Path(".govflow/notifications.sqlite3")
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:

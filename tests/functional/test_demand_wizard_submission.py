@@ -19,6 +19,13 @@ class Reader:
     def users(self):
         return [SimpleNamespace(id=4, firstname="Ana", login="ana")]
 
+    def project_details(self, project_id):
+        return SimpleNamespace(
+            id=project_id,
+            trackers=self.trackers(),
+            issue_custom_fields=[],
+        )
+
 
 class Writer:
     def __init__(self) -> None:
@@ -60,7 +67,7 @@ def test_wizard_preserves_values_and_renders_accessible_errors(monkeypatch) -> N
     assert "Descrição preservada</textarea>" in response.text
     assert "Objetivo preservado</textarea>" in response.text
     assert "Benefício preservado</textarea>" in response.text
-    assert 'value="3" selected' in response.text
+    assert 'id="tracker-id" name="tracker_id" type="hidden" value="3"' in response.text
     assert 'value="2" selected' in response.text
     assert 'value="4" selected' in response.text
     assert "<option selected>Alta</option>" in response.text
@@ -70,3 +77,34 @@ def test_wizard_preserves_values_and_renders_accessible_errors(monkeypatch) -> N
     assert 'id="project_id-error"' in response.text
     assert "api_key" not in response.text.lower()
     assert 'data-server-error-step="1"' in response.text
+
+
+def test_wizard_preserves_draft_ids_and_frequency_after_server_error(monkeypatch) -> None:
+    writer = Writer()
+    monkeypatch.setattr(main, "_services", lambda: (Reader(), writer, "http://redmine"))
+
+    response = TestClient(main.app).post(
+        "/demands",
+        data={
+            "project_id": "1",
+            "requester_area": "TI",
+            "sistema": "Portal",
+            "requester": "Ana",
+            "title": "teste",
+            "description": "Descrição específica preservada após uma falha de validação.",
+            "objetivo": "Reduzir o tempo de atendimento da equipe solicitante.",
+            "tracker_id": "3",
+            "priority_id": "2",
+            "assigned_to_id": "4",
+            "problem_frequency": "Diária",
+            "draft_id": "draft-controlado-1",
+        },
+    )
+
+    assert response.status_code == 200
+    assert writer.called is False
+    assert 'name="draft_id" value="draft-controlado-1"' in response.text
+    assert 'value="1" selected' in response.text
+    assert 'value="2" selected' in response.text
+    assert 'value="4" selected' in response.text
+    assert "<option selected>Diária</option>" in response.text

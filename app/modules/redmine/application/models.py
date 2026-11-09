@@ -1,6 +1,6 @@
 """Modelos Pydantic para respostas read-only da API do Redmine."""
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class RedmineModel(BaseModel):
@@ -16,6 +16,21 @@ class User(RedmineModel):
     lastname: str | None = None
     mail: str | None = None
     status: int | None = None
+
+
+class UserMembershipRole(RedmineModel):
+    id: int
+    name: str
+
+
+class UserMembership(RedmineModel):
+    id: int
+    project: dict[str, object]
+    roles: list[UserMembershipRole] = Field(default_factory=list)
+
+
+class UserDetails(User):
+    memberships: list[UserMembership] = Field(default_factory=list)
 
 
 class Project(RedmineModel):
@@ -93,6 +108,7 @@ class ProjectMembership(RedmineModel):
     id: int
     user: ProjectMember | None = None
     group: ProjectMember | None = None
+    roles: list[UserMembershipRole] = Field(default_factory=list)
 
 
 class ProjectAssignee(BaseModel):
@@ -161,10 +177,13 @@ class Issue(RedmineModel):
     status: dict[str, object]
     priority: dict[str, object] | None = None
     assigned_to: dict[str, object] | None = None
+    parent: dict[str, object] | None = None
+    fixed_version: dict[str, object] | None = None
     author: dict[str, object] | None = None
     description: str | None = None
     created_on: str | None = None
     updated_on: str | None = None
+    due_date: str | None = None
     custom_fields: list[dict[str, object]] | None = None
     journals: list[dict[str, object]] | None = None
     relations: list[dict[str, object]] | None = None

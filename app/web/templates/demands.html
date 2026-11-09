@@ -1,75 +1,69 @@
 {% extends "base.html" %}
-{% block styles %}<link rel="stylesheet" href="/static/css/demands.css">{% endblock %}
+{% from "components/kanban_card.html" import kanban_card %}
+{% block styles %}<link rel="stylesheet" href="/static/css/demands.css?v=20260921-transverse"><link rel="stylesheet" href="/static/css/kanban.css?v=20260921-transverse">{% endblock %}
 {% block breadcrumb %}Demandas{% endblock %}
 {% block content %}
 <header class="demands-header page-header">
-  <div>
-    <h1>Central de Demandas</h1>
-    <p>Encontre, acompanhe e priorize demandas sem precisar conhecer a estrutura técnica do Redmine.</p>
-  </div>
+  <div><p class="eyebrow">Acompanhamento operacional</p><h1>Central de Demandas</h1><p>Encontre, acompanhe e priorize demandas sem precisar conhecer a estrutura técnica do Redmine.</p></div>
   <a class="button" href="/demands/new">Nova Demanda</a>
 </header>
-
-{% if center.error %}
-<section class="empty demand-unavailable" role="alert">
-  <h2>Dados indisponíveis</h2>
-  <p>{{ center.error }}</p>
-  <p><a href="/environment">Abrir diagnóstico do ambiente</a></p>
-</section>
-{% endif %}
+{% if center.error %}<section class="empty demand-unavailable" role="alert"><h2>Dados indisponíveis</h2><p>{{ center.error }}</p><p><a href="/environment">Abrir diagnóstico do ambiente</a></p></section>{% endif %}
 <form method="get" class="card demand-filters" aria-label="Filtros de demandas">
-  <header class="filters-heading"><div><h2>Encontre uma demanda</h2><p>Combine busca, projeto, etapa e responsabilidade.</p></div></header>
+  <input type="hidden" name="view" value="{{ center.filters.view }}">
+  <header class="filters-heading"><div><p class="eyebrow">Busca e filtros</p><h2>Encontre uma demanda</h2><p>Combine busca, projeto, etapa e responsabilidade.</p></div></header>
   <div class="filter-grid">
-    <label>Texto ou assunto
-      <input type="search" name="text" value="{{ center.filters.text or '' }}" placeholder="Buscar no Redmine">
-    </label>
-    <label>Projeto
-      <select name="project_id"><option value="">Todos os projetos</option>{% for item in center.projects %}<option value="{{ item.id }}"{% if center.filters.project_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
-    </label>
-    <label>Status
-      <select name="status_id"><option value="">Todos os status</option>{% for item in center.statuses %}<option value="{{ item.id }}"{% if center.filters.status_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
-    </label>
-    <label>Tipo de registro
-      <select name="tracker_id"><option value="">Todos os tipos</option>{% for item in center.trackers %}<option value="{{ item.id }}"{% if center.filters.tracker_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
-    </label>
-    <label>Prioridade
-      <select name="priority_id"><option value="">Todas as prioridades</option>{% for item in center.priorities %}<option value="{{ item.id }}"{% if center.filters.priority_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
-    </label>
-    <label>Responsável
-      <select name="assigned_to_id"><option value="">Todos os responsáveis</option>{% for item in center.users %}<option value="{{ item.id }}"{% if center.filters.assigned_to_id == item.id %} selected{% endif %}>{{ item.firstname or item.login or item.name }}</option>{% endfor %}</select>
-    </label>
-    <label>Situação
-      <select name="status"><option value="">Todas</option><option value="open"{% if center.filters.status == 'open' %} selected{% endif %}>Abertas</option><option value="closed"{% if center.filters.status == 'closed' %} selected{% endif %}>Encerradas</option></select>
-    </label>
-    <label>Origem do registro
-      <select name="classification"><option value="">PDS e legado</option><option value="PDS 2.0"{% if center.filters.classification == 'PDS 2.0' %} selected{% endif %}>PDS 2.0</option><option value="LEGADO SEMA"{% if center.filters.classification == 'LEGADO SEMA' %} selected{% endif %}>Legado SEMA</option></select>
-    </label>
+    <label>Demanda ou assunto<input type="search" name="text" value="{{ center.filters.text or '' }}" placeholder="#17006 ou título da demanda"></label>
+    <label>Projeto<select name="project_id"><option value="">Todos os projetos</option>{% for item in center.projects %}<option value="{{ item.id }}"{% if center.filters.project_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    <label>Status<select name="status_id"><option value="">Todos os status</option>{% for item in center.statuses %}<option value="{{ item.id }}"{% if center.filters.status_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    <label>Tipo de registro<select name="tracker_id"><option value="">Todos os tipos</option>{% for item in center.trackers %}<option value="{{ item.id }}"{% if center.filters.tracker_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    <label>Prioridade<select name="priority_id"><option value="">Todas as prioridades</option>{% for item in center.priorities %}<option value="{{ item.id }}"{% if center.filters.priority_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    <label>Responsável<select name="assigned_to_id"><option value="">Todos os responsáveis</option>{% for item in center.users %}<option value="{{ item.id }}"{% if center.filters.assigned_to_id == item.id %} selected{% endif %}>{{ item.firstname or item.login or item.name }}</option>{% endfor %}</select></label>
+    <label>Situação<select name="status"><option value="">Todas</option><option value="open"{% if center.filters.status == 'open' %} selected{% endif %}>Abertas</option><option value="closed"{% if center.filters.status == 'closed' %} selected{% endif %}>Encerradas</option></select></label>
+    <label>Origem do registro<select name="classification"><option value="">PDS e legado</option><option value="PDS 2.0"{% if center.filters.classification == 'PDS 2.0' %} selected{% endif %}>PDS 2.0</option><option value="LEGADO SEMA"{% if center.filters.classification == 'LEGADO SEMA' %} selected{% endif %}>Legado SEMA</option></select></label>
   </div>
   <div class="filter-actions"><button type="submit">Aplicar filtros</button><button type="button" class="button-secondary" data-save-filter>Salvar filtro</button><button type="button" class="button-secondary" data-load-filter>Usar filtro salvo</button><a class="button button-secondary" href="/demands">Limpar filtros</a><span role="status" data-filter-status></span></div>
 </form>
-
 {% if not center.error %}
-<p class="demand-count">{{ center.total_count }} demanda(s) encontrada(s).</p>
-{% if center.issues %}
-<div class="table-scroll demand-table"><table>
-  <thead><tr><th>ID</th><th>Título</th><th>Origem</th><th>Projeto</th><th>Etapa</th><th>Prioridade</th><th>Responsável</th><th>Área</th><th>Atualização</th><th>Ações</th></tr></thead>
+<div class="demand-results-toolbar"><div class="demand-results-heading"><p class="demand-count"><strong>{{ center.total_count }}</strong> demanda(s) encontrada(s).</p>{% if center.filters.view == 'list' and center.total_pages > 1 %}<span>Página {{ center.filters.page }} de {{ center.total_pages }}</span>{% endif %}</div><nav class="view-switcher" aria-label="Visualização das demandas"><a href="/demands?{{ center.filters.query_string(view='list') }}"{% if center.filters.view == 'list' %} aria-current="page"{% endif %}>Lista</a><a href="/demands?{{ center.filters.query_string(view='kanban') }}"{% if center.filters.view == 'kanban' %} aria-current="page"{% endif %}>Kanban PDS</a></nav></div>
+{% if center.issues and center.filters.view == 'list' %}<div class="table-scroll demand-table" tabindex="0" aria-label="Demandas; role para navegar horizontalmente quando necessário"><table>
+  <thead><tr><th>Demanda</th><th>Projeto</th><th>Etapa e prioridade</th><th>Responsabilidade</th><th>Próxima ação</th><th>Atualização</th><th><span class="sr-only">Ações</span></th></tr></thead>
   <tbody>{% for issue in center.issues %}<tr>
-    <td><a class="issue-id" href="/demands/{{ issue.id }}">#{{ issue.id }}</a></td>
-    <td><a href="/demands/{{ issue.id }}">{{ issue.subject }}</a></td>
-    <td><span class="badge{% if issue.classification == 'LEGADO SEMA' %} badge-legacy{% endif %}">{{ issue.classification }}</span></td>
-    <td>{{ issue.project }}</td>
-    <td><span class="badge demand-status-badge">{{ issue.status }}</span></td>
-    <td><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>
-    <td>{{ issue.assignee }}</td><td>{{ issue.area }}<span class="sr-only">Autor: {{ issue.author }}</span></td><td>{{ issue.updated_at }}</td>
-    <td><a href="/demands/{{ issue.id }}">Ver detalhe</a>{% if issue.redmine_url %} <a href="{{ issue.redmine_url }}/issues/{{ issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %}</td>
+    <td class="demand-main-cell"><a class="issue-id" href="/demands/{{ issue.id }}">#{{ issue.id }}</a><a class="demand-title" href="/demands/{{ issue.id }}">{{ issue.subject }}</a><span class="badge{% if issue.classification == 'LEGADO SEMA' %} badge-legacy{% endif %}">{{ issue.classification }}</span></td>
+    <td>{{ issue.project }}<small class="cell-secondary">{{ issue.area }}</small><span class="sr-only">Autor: {{ issue.author }}</span></td>
+    <td><strong>{{ issue.macro_stage or issue.status }}</strong>{% if issue.operational_state %}<small class="cell-secondary">Estado operacional</small>{% endif %}<span class="badge demand-status-badge" data-status="{{ issue.status }}">{{ issue.status }}</span><span class="badge demand-priority-badge">{{ issue.priority }}</span></td>
+    <td><strong>{{ issue.assignee }}</strong><small class="cell-secondary">Responsável atual</small>{% if issue.expected_owner %}<small class="cell-secondary">Próximo papel: {{ issue.expected_owner }}</small>{% endif %}</td>
+    <td>{% if issue.next_action %}<strong class="next-action-copy">{{ issue.next_action }}</strong>{% else %}<span class="cell-secondary">Consultar registro histórico</span>{% endif %}</td>
+    <td>{{ issue.updated_at }}</td>
+    <td><details class="row-actions"><summary aria-label="Ações da demanda #{{ issue.id }}">•••</summary><div><a href="/demands/{{ issue.id }}">Ver detalhe</a>{% if issue.redmine_url %}<a href="{{ issue.redmine_url }}/issues/{{ issue.id }}" target="_blank" rel="noopener">Abrir no Redmine</a>{% endif %}</div></details></td>
   </tr>{% endfor %}</tbody>
-</table></div>
+</table></div>{% elif center.filters.view == 'kanban' and kanban %}
+<section class="kanban-shell" aria-label="Kanban PDS" data-kanban-board data-preference-key="{{ current_user.storage_key }}" data-kanban-transverse="complementacao,correcao,bloqueada,suspensa">
+  <header class="kanban-heading"><div><p class="eyebrow">Fluxo operacional</p><h2>Kanban PDS</h2><p>As colunas refletem o status confirmado no Redmine. Arrastar inicia a ação institucional; não altera o card diretamente.</p></div><p class="kanban-feedback" role="status" aria-live="polite" data-kanban-feedback>Arraste apenas para uma etapa permitida.</p></header>
+  <nav class="kanban-toolbar" aria-label="Configuração da visualização do Kanban">
+    <label class="kanban-preset-field"><span>Visão</span><select data-kanban-preset-select><option value="full">Fluxo completo</option><option value="operation">Operação</option><option value="deployment">Implantação e recebimento</option><option value="exceptions">Exceções</option><option value="critical">Gates críticos</option><option value="mine">Minhas pendências</option></select></label>
+    <details class="kanban-menu" data-display-menu><summary>Exibição</summary><div class="kanban-menu-panel kanban-display-panel">
+      <section><h3>Colunas exibidas</h3><div class="kanban-column-options-inline"><div><strong>Macroetapas</strong>{% for column in kanban.columns if not column.exceptional %}<label><input type="checkbox" value="{{ column.key }}" data-kanban-column-toggle checked> {{ column.label }}</label>{% endfor %}</div><div><strong>Estados terminais</strong>{% for column in kanban.columns if column.exceptional %}<label><input type="checkbox" value="{{ column.key }}" data-kanban-column-toggle> {{ column.label }}</label>{% endfor %}</div></div><button type="button" class="button button-secondary" data-kanban-columns-all>Restaurar fluxo principal</button></section>
+      <section class="kanban-display-fields"><h3>Organização</h3><label>Agrupar por<select data-kanban-group><option value="">Sem agrupamento</option><option value="project">Projeto</option><option value="assignee">Responsável</option><option value="priority">Prioridade</option><option value="area">Área</option><option value="risk">Risco</option></select></label><label>Ordenar por<select data-kanban-sort><option value="updated">Atualização</option><option value="priority">Prioridade</option><option value="due">Prazo</option><option value="time">Tempo no estado</option></select></label><label>Densidade<select data-kanban-density><option value="comfortable">Confortável</option><option value="compact">Compacta</option></select></label></section>
+    </div></details>
+    <details class="kanban-menu" data-filter-menu><summary>Filtros</summary><div class="kanban-menu-panel kanban-filter-panel">
+      <section><h3>Atalhos</h3><div class="kanban-quick-links"><a href="/my-demands">Minhas demandas</a><a href="/my-work">Meu trabalho</a><button type="button" data-kanban-quick="blocked">Bloqueadas</button><button type="button" data-kanban-quick="overdue">Atrasadas</button><button type="button" data-kanban-quick="pending">Com pendência</button><button type="button" data-kanban-quick="unassigned">Sem responsável</button></div></section>
+      <section class="kanban-filter-fields"><h3>Filtros do quadro</h3><label>Etapa<select data-kanban-filter="stage"><option value="">Todas</option>{% for column in kanban.columns %}<option value="{{ column.key }}">{{ column.label }}</option>{% endfor %}</select></label><label>Área<select data-kanban-filter="area"><option value="">Todas</option></select></label><label>Risco<select data-kanban-filter="risk"><option value="">Todos</option></select></label><label>Gate<select data-kanban-filter="gate"><option value="">Todos</option>{% for gate in ['G1','G2','G3','G4','G5','G6','G7','G8'] %}<option value="{{ gate }}">{{ gate }}</option>{% endfor %}</select></label><label>Estado do gate<select data-kanban-filter="gateState"><option value="">Todos</option><option value="met">Atendido</option><option value="pending">Pendente</option><option value="blocked">Bloqueado</option></select></label><label class="kanban-check-filter"><input type="checkbox" data-kanban-filter="blocked"> Bloqueadas</label><label class="kanban-check-filter"><input type="checkbox" data-kanban-filter="overdue"> Atrasadas</label><label class="kanban-check-filter"><input type="checkbox" data-kanban-filter="pending"> Com pendência</label><label class="kanban-check-filter"><input type="checkbox" data-kanban-filter="unassigned"> Sem responsável</label><label class="kanban-check-filter"><input type="checkbox" data-kanban-filter="myWork"> Com ação para mim</label></section>
+      <button type="button" class="button button-secondary" data-kanban-clear>Limpar filtros do quadro</button>
+    </div></details>
+    <button type="button" class="button button-secondary kanban-focus-button" data-kanban-focus aria-pressed="false">Modo foco</button>
+  </nav>
+  <div class="kanban-board" tabindex="0" aria-label="Quadro com rolagem horizontal controlada">
+    {% for column in kanban.columns %}{% set cards = kanban.cards_for(column) %}
+    <section class="kanban-column{% if column.exceptional %} kanban-column--exceptional{% endif %}" data-kanban-column="{{ column.key }}" data-column-label="{{ column.label }}" data-column-exceptional="{{ 'true' if column.exceptional else 'false' }}">
+      <header><div><h3>{{ column.label }}</h3><small>{{ column.gate }}</small></div><span class="kanban-count" aria-label="{{ cards|length }} demanda(s)">{{ cards|length }}</span></header>
+      <div class="kanban-card-list" data-kanban-card-list>
+        {% for card in cards %}{{ kanban_card(card) }}{% else %}<div class="kanban-empty">Nenhuma demanda nesta etapa.</div>{% endfor %}
+      </div>
+    </section>{% endfor %}
+  </div>
+</section>
 {% else %}<section class="empty"><h2>Nenhuma demanda encontrada</h2><p>Ajuste os filtros ou registre uma nova demanda.</p><a class="button" href="/demands/new">Nova Demanda</a></section>{% endif %}
-
-{% if center.total_pages > 1 %}<nav class="pagination" aria-label="Paginação de demandas">
-  {% if center.previous_query %}<a class="button button-secondary" href="/demands?{{ center.previous_query }}">Anterior</a>{% endif %}
-  <span>Página {{ center.filters.page }} de {{ center.total_pages }}</span>
-  {% if center.next_query %}<a class="button" href="/demands?{{ center.next_query }}">Próxima</a>{% endif %}
-</nav>{% endif %}
+{% if center.filters.view == 'list' and center.total_pages > 1 %}<nav class="pagination" aria-label="Paginação de demandas">{% if center.previous_query %}<a class="button button-secondary" href="/demands?{{ center.previous_query }}">Anterior</a>{% endif %}<span>Página {{ center.filters.page }} de {{ center.total_pages }}</span>{% if center.next_query %}<a class="button" href="/demands?{{ center.next_query }}">Próxima</a>{% endif %}</nav>{% endif %}
 {% endif %}
+<script src="/static/js/kanban.js?v=kanban-estados-transversais-final"></script>
 {% endblock %}

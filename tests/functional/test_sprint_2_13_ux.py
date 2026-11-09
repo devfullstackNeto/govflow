@@ -31,6 +31,7 @@ def test_wizard_v4_uses_searchable_catalogs_hints_and_quality_panel(monkeypatch)
     assert 'list="system-catalog"' in response.text
     assert "Superintendência de Licenciamento" in response.text
     assert "SGLA" in response.text
+    assert "/static/js/demand_wizard.js?v=tracker-confirmation-20260901" in response.text
     assert "Evite" in response.text
     assert 'id="quality-alerts"' in response.text
     assert "Criar Demanda no Redmine" in response.text
@@ -68,3 +69,6 @@ def test_wizard_script_contains_progressive_validation_and_redmine_catalogs() ->
     assert "options.categories" in script
     assert "options.versions" in script
     assert "Urgência elevada" in script
+    assert "const related = selectedArea" in script
+    assert "const remaining = selectedArea" in script
+    assert "const visible = [...related, ...remaining]" in script

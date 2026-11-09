@@ -1,0 +1,4 @@
+{% from "components/kanban_card.html" import kanban_card %}
+<div data-kanban-page-fragment{% if center.next_query %} data-next-url="/demands/kanban-page?{{ center.next_query }}"{% endif %}>
+  {% for card in kanban.cards %}{{ kanban_card(card) }}{% endfor %}
+</div>

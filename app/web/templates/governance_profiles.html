@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/permissions.css?v=sprint23a">{% endblock %}
+{% block breadcrumb %}Governança / Perfis e Responsabilidades{% endblock %}
+{% block content %}
+<header class="page-header permissions-header"><div><p class="eyebrow">Governança institucional</p><h1>Perfis e Responsabilidades</h1><p>Leitura das autorizações, etapas e gates já aplicados pelo backend do GovFlow.</p></div><span class="badge">Somente leitura</span></header>
+
+<section class="card my-permissions" id="my-permissions" aria-labelledby="my-permissions-title">
+  <header><div><p class="eyebrow">Contexto ativo</p><h2 id="my-permissions-title">Minhas permissões</h2><p>{% if my_permissions.demo %}Reflete o perfil selecionado no simulador de homologação.{% else %}Reflete a identidade e os memberships vinculados ao Redmine.{% endif %}</p></div>{% if my_permissions.demo %}<span class="badge permission-mode">Modo demonstração</span>{% endif %}</header>
+  <div class="permission-summary-grid">
+    <div><small>Perfil(is)</small><strong>{{ my_permissions.roles|join(', ') if my_permissions.roles else 'Nenhum perfil aplicável' }}</strong></div>
+    <div><small>Macroetapas</small><span>{{ my_permissions.stages|join(' · ') if my_permissions.stages else 'Nenhuma etapa operacional' }}</span></div>
+    <div><small>Gates relacionados</small><span>{{ my_permissions.gates|join(' · ') if my_permissions.gates else 'Nenhum gate direto' }}</span></div>
+  </div>
+  <details class="permission-disclosure"><summary>Ver ações e condições aplicáveis</summary>
+    <div class="permission-detail-grid">
+      <section><h3>Ações principais</h3><ul>{% for action in my_permissions.actions %}<li><strong>{{ action.label }}</strong>{% if action.stages %}<small>{{ action.stages|join(' · ') }}</small>{% endif %}</li>{% else %}<li>Nenhuma ação operacional derivada.</li>{% endfor %}</ul></section>
+      <section><h3>Projetos e memberships</h3><ul>{% for membership in my_permissions.memberships %}<li><strong>{{ membership.project_name }}</strong><small>{{ membership.roles|join(', ') }}</small></li>{% else %}<li>{% if my_permissions.demo %}Não se aplica no modo demonstração.{% else %}Nenhum membership institucional confirmado.{% endif %}</li>{% endfor %}</ul></section>
+      <section><h3>Limitações</h3><ul>{% for limitation in my_permissions.limitations %}<li>{{ limitation }}</li>{% endfor %}</ul></section>
+    </div>
+  </details>
+</section>
+
+<form class="card permission-filters" method="get" action="/governance/profiles" aria-label="Filtros de perfis e responsabilidades">
+  <div><label for="permission-role">Perfil</label><select id="permission-role" name="role"><option value="">Todos</option>{% for item in all_profiles %}<option value="{{ item.role.value }}"{% if filters.role == item.role.value %} selected{% endif %}>{{ item.role.value }}</option>{% endfor %}</select></div>
+  <div><label for="permission-stage">Macroetapa</label><select id="permission-stage" name="stage"><option value="">Todas</option>{% for item in stage_options %}<option{% if filters.stage == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+  <div><label for="permission-gate">Gate</label><select id="permission-gate" name="gate"><option value="">Todos</option>{% for item in gate_options %}<option{% if filters.gate == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+  <button class="button" type="submit">Aplicar filtros</button><a class="button button-secondary" href="/governance/profiles">Limpar</a>
+</form>
+
+<section class="permission-profiles" aria-label="Matriz de perfis">
+  {% for profile in profiles %}
+  <details class="permission-profile"{% if filters.role == profile.role.value %} open{% endif %}>
+    <summary>
+      <span><small>Perfil institucional</small><strong>{{ profile.role.value }}</strong><em>{{ profile.responsibility }}</em></span>
+      <span class="permission-summary-badges">{% for stage in profile.stages %}<span class="badge">{{ stage }}</span>{% endfor %}{% for gate in profile.gates %}<span class="badge permission-gate">{{ gate }}</span>{% endfor %}</span>
+    </summary>
+    <div class="permission-profile-body">
+      <section><h3>Ações principais permitidas</h3><div class="permission-action-list">{% for action in profile.actions %}<article><strong>{{ action.label }}</strong><p>{{ action.description }}</p>{% if action.stages or action.gates %}<small>{{ action.stages|join(' · ') }}{% if action.stages and action.gates %} · {% endif %}{{ action.gates|join(' · ') }}</small>{% endif %}</article>{% else %}<p>Nenhuma ação principal configurada.</p>{% endfor %}</div></section>
+      <section><h3>Retornos e exceções</h3><div class="permission-action-list permission-action-list--exceptions">{% for action in profile.exceptions %}<article><strong>{{ action.label }}</strong><p>{{ action.description }}</p>{% if action.stages or action.gates %}<small>{{ action.stages|join(' · ') }}{% if action.stages and action.gates %} · {% endif %}{{ action.gates|join(' · ') }}</small>{% endif %}</article>{% else %}<p>Nenhum retorno ou exceção configurado para este perfil.</p>{% endfor %}</div></section>
+      <section class="permission-rules"><div><h3>Condições adicionais</h3><ul>{% for item in profile.conditions %}<li>{{ item }}</li>{% endfor %}</ul></div><div><h3>Restrições e segregação</h3><ul>{% for item in profile.restrictions %}<li>{{ item }}</li>{% endfor %}</ul></div></section>
+    </div>
+  </details>
+  {% else %}<section class="empty"><h2>Nenhum perfil encontrado</h2><p>Revise os filtros de perfil, macroetapa e gate.</p></section>{% endfor %}
+</section>
+
+<p class="permission-source-note">Fonte: identity_role_mapping, AuthorizationService, memberships do Redmine, workflow, pds_transitions, pds_gates e RoleExperienceService. Esta página não concede permissões.</p>
+{% endblock %}

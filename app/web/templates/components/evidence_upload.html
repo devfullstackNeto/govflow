@@ -1,0 +1,15 @@
+{% macro evidence_upload(field_name, input_id, policy, required=false) %}
+<section class="evidence-uploader" data-evidence-uploader data-max-files="{{ policy.max_files }}" data-max-file-size="{{ policy.max_file_size }}" data-max-total-size="{{ policy.max_total_size }}">
+  <label class="evidence-drop-zone" for="{{ input_id }}" data-evidence-drop-zone>
+    <strong>Arraste arquivos aqui ou selecione no computador</strong>
+    <span>Documentos, planilhas, imagens, apresentações ou arquivos estruturados.</span>
+    <input id="{{ input_id }}" name="{{ field_name }}" type="file" multiple{% if required %} required{% endif %} accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.xls,.xlsx,.ods,.csv,.png,.jpg,.jpeg,.webp,.ppt,.pptx,.odp,.json,.xml,.yaml,.yml" data-evidence-input>
+  </label>
+  <div class="evidence-selection" aria-live="polite">
+    <div><strong data-evidence-count>Nenhum arquivo selecionado</strong><button type="button" class="text-button" data-evidence-clear hidden>Limpar seleção</button></div>
+    <ul data-evidence-list></ul>
+    <p class="field-error" data-evidence-error hidden></p>
+  </div>
+  <small class="field-hint">Até {{ policy.max_files }} arquivos, {{ policy.max_file_size // 1048576 }} MB por arquivo e {{ policy.max_total_size // 1048576 }} MB no total. Executáveis e extensões suspeitas são bloqueados.</small>
+</section>
+{% endmacro %}

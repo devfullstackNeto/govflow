@@ -6,10 +6,14 @@ client = TestClient(app)
 
 
 def test_contextual_help_is_reusable_on_primary_pages():
-    for path in ("/", "/demands", "/demands/new", "/projects/sema", "/governance", "/engineering"):
+    for path in ("/", "/demands", "/projects/sema", "/governance", "/engineering"):
         response = client.get(path)
         assert "Ajuda desta página" in response.text
         assert 'id="page-help-drawer"' in response.text
+
+    wizard = client.get("/demands/new")
+    assert "Ajuda desta página" not in wizard.text
+    assert "Ajuda desta etapa" in wizard.text
 
 
 def test_glossary_contains_required_institutional_terms():
@@ -37,4 +41,4 @@ def test_wizard_explains_quality_without_arbitrary_score():
     assert "Qualidade do preenchimento" in response.text
     assert "não representam aprovação" in response.text
     assert "Problema" in response.text
-    assert "Objetivo e valor" in response.text
+    assert "Resultado esperado" in response.text

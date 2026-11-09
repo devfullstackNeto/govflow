@@ -27,6 +27,26 @@ def test_issue_writer_creates_issue_from_http_201() -> None:
     assert issue.id == 42
 
 
+def test_issue_writer_attributes_real_user_without_exposing_credentials() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["X-Redmine-Switch-User"] == "piloto.analista"
+        assert request.headers["X-Redmine-API-Key"] == "technical-key"
+        return httpx.Response(201, json={"issue": {"id": 42}})
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url="https://redmine.example",
+    )
+    writer = IssueWriter(
+        "https://redmine.example",
+        "technical-key",
+        client=client,
+        acting_login="piloto.analista",
+    )
+
+    assert writer.create({"project_id": 1197, "subject": "Demanda"}).id == 42
+
+
 @pytest.mark.parametrize(
     ("status_code", "category", "message"),
     [
@@ -65,6 +85,31 @@ def test_issue_writer_identifies_rejected_custom_field() -> None:
 
     assert captured.value.category == "custom_field"
     assert "campo personalizado" in captured.value.user_message.lower()
+
+
+@pytest.mark.parametrize(
+    ("redmine_error", "category", "message"),
+    [
+        ("Tracker is not included in the list", "tracker", "tracker Demanda"),
+        ("Assigned to is invalid", "assignee", "responsável selecionado"),
+        ("Priority is invalid", "priority", "prioridade selecionada"),
+        ("Project is invalid", "project", "projeto selecionado"),
+    ],
+)
+def test_issue_writer_exposes_specific_sanitized_validation_cause(
+    redmine_error: str,
+    category: str,
+    message: str,
+) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"errors": [redmine_error]})
+
+    with pytest.raises(RedmineIssueCreationError) as captured:
+        _writer(handler).create({"project_id": 1})
+
+    assert captured.value.category == category
+    assert message in captured.value.user_message
+    assert redmine_error not in captured.value.user_message
 
 
 def test_issue_writer_rejects_success_response_without_issue_id() -> None:
@@ -125,6 +170,7 @@ def test_issue_writer_uploads_and_associates_official_document() -> None:
         b"%PDF-test",
         "DEMANDA-42_Ficha-Registro_v1.pdf",
         notes="Ficha de Registro v1 gerada e anexada.",
+        description="GovFlow Evidence | origin=Registro",
     )
 
     assert result.filename == "DEMANDA-42_Ficha-Registro_v1.pdf"
@@ -136,6 +182,7 @@ def test_issue_writer_uploads_and_associates_official_document() -> None:
         "token": "upload-token",
         "filename": result.filename,
         "content_type": "application/pdf",
+        "description": "GovFlow Evidence | origin=Registro",
     }
     assert "gerada e anexada" in associated["notes"]
 

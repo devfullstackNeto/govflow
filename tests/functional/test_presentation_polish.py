@@ -58,7 +58,7 @@ def test_analyst_governance_has_compact_kpis_and_real_attention_items(monkeypatc
     assert "Com Engenharia" in response.text
     assert "Exigem atenção" in response.text
     assert 'href="/governance/gates?state=Bloqueado"' in response.text
-    assert 'href="/governance" aria-current="page"' in response.text
+    assert 'title="Governança" aria-current="page"' in response.text
 
 
 def test_operational_gates_open_read_only_details_with_demand_links() -> None:

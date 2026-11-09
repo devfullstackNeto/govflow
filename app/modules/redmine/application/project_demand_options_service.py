@@ -50,10 +50,11 @@ class ProjectDemandOptionsService:
                 "o Redmine validará a compatibilidade ao criar a demanda."
             )
         else:
-            if details.trackers is None:
+            if not details.trackers:
                 warnings.append(
-                    "A API não informou trackers deste projeto; o Redmine validará a "
-                    "compatibilidade ao criar a demanda."
+                    "A API retornou trackers=[] para este projeto. Isso não comprova "
+                    "incompatibilidade; o catálogo global será apresentado e o Redmine "
+                    "fará a validação final ao criar a demanda."
                 )
             else:
                 trackers = details.trackers

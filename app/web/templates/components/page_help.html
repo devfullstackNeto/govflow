@@ -1,7 +1,7 @@
 {% if page_guide %}
 <button class="page-help-trigger button button-secondary" type="button" data-help-open aria-haspopup="dialog" aria-controls="page-help-drawer">Ajuda desta página</button>
 <div class="help-backdrop" data-help-close hidden></div>
-<aside class="help-drawer" id="page-help-drawer" role="dialog" aria-modal="true" aria-labelledby="page-help-title" hidden>
+<aside class="help-drawer" id="page-help-drawer" role="dialog" aria-modal="{% if detail is defined %}false{% else %}true{% endif %}" data-help-mode="{% if detail is defined %}nonblocking{% else %}modal{% endif %}" aria-labelledby="page-help-title" hidden>
   <header><div><p class="eyebrow">Tutorial contextual</p><h2 id="page-help-title">{{ page_guide.title }}</h2></div><button type="button" class="icon-button" data-help-close aria-label="Fechar ajuda">×</button></header>
   <section><h3>Para que serve</h3><p>{{ page_guide.purpose }}</p></section>
   <section><h3>Como utilizar</h3><ol>{% for item in page_guide.steps %}<li>{{ item }}</li>{% endfor %}</ol></section>

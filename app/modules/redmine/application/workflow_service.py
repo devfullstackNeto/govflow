@@ -18,6 +18,7 @@ from app.modules.redmine.application.issue_classification_service import (
 )
 from app.modules.redmine.application.models import Issue, IssueStatus
 from app.modules.redmine.application.read_service import RedmineReadService
+from app.modules.redmine.application.suspension_service import SuspensionService
 from app.modules.redmine.infrastructure.operational_diagnostics import operational_diagnostics
 from app.modules.redmine.providers.issue_writer import IssueWriter
 
@@ -54,8 +55,11 @@ class RedmineWorkflowService:
         "correct_delivery": "Em Correção",
         "reject_to_correction": "Em Correção",
         "request_complement": "Em Complementação",
+        "complement_demand": "Em Triagem",
         "report_blocker": "Bloqueada",
         "block": "Bloqueada",
+        "resume_execution": "Em Execução",
+        "suspend_demand": "Suspensa",
         "cancel": "Cancelada",
         "mark_duplicate": "Duplicada",
         "reject": "Rejeitada",
@@ -63,6 +67,33 @@ class RedmineWorkflowService:
         "block_homologation": "Bloqueada",
         "reopen": "Em Triagem",
     }
+
+    @classmethod
+    def target_state_for_action(cls, action: str) -> str | None:
+        """Expõe o destino institucional sem duplicar a matriz em outras interfaces."""
+
+        return cls._TARGETS.get(action)
+
+    @classmethod
+    def action_is_configured_for_status(cls, status: str, action: str) -> bool:
+        """Confirma a ação contra os estados e transições declarativos do PDS."""
+
+        if action == "resume_demand":
+            return status == "Suspensa"
+        target = cls._TARGETS.get(action)
+        if target is None:
+            return False
+        current_state = next(
+            (
+                state
+                for state, aliases in cls._load_states().items()
+                if status in aliases
+            ),
+            None,
+        )
+        return bool(
+            current_state and target in cls._load_transitions().get(current_state, ())
+        )
 
     def __init__(
         self,
@@ -85,20 +116,33 @@ class RedmineWorkflowService:
         action: str,
         notes: str | None = None,
         gate_exception: GateException | None = None,
+        evidence_applicable: bool = False,
+        evidence_reference: str | None = None,
     ) -> TransitionResult:
-        if not AuthorizationService().can(user, action):
+        if user.demo and not AuthorizationService().can(user, action):
             raise PermissionError(f"{user.role} não possui permissão para {action}.")
         target_state = self._TARGETS.get(action)
-        if target_state is None:
+        if target_state is None and action != "resume_demand":
             raise WorkflowTransitionError(
                 "A ação solicitada não define uma transição institucional."
             )
         issue_before = self._reader.issue(issue_id)
+        if not user.demo and not AuthorizationService().can(user, action, issue_before):
+            raise PermissionError(f"{user.role} não possui permissão para {action}.")
         if IssueClassificationService().classify(issue_before) is not IssueClassification.PDS:
             raise WorkflowTransitionError(
                 "Este registro pertence ao legado SEMA e não recebe comandos do PDS 2.0."
             )
         current_state = self._macro_state(issue_before)
+        statuses = self._reader.demand_options()[2]
+        suspension = None
+        if action == "resume_demand":
+            suspension = SuspensionService().current(issue_before, statuses)
+            if suspension is None:
+                raise WorkflowTransitionError(
+                    "A origem da suspensão não está confirmada no histórico do Redmine."
+                )
+            target_state = suspension.origin_state
         allowed_targets = self._transitions.get(current_state, ())
         if target_state not in allowed_targets:
             raise WorkflowTransitionError(
@@ -115,7 +159,44 @@ class RedmineWorkflowService:
             )
         ):
             raise GateBlockedError(evaluation)
-        target = self._resolve_status(target_state, self._reader.demand_options()[2])
+        target = self._resolve_status(target_state, statuses)
+        if action == "suspend_demand":
+            if not notes or not notes.strip():
+                raise WorkflowTransitionError("O motivo da suspensão é obrigatório.")
+            notes = (
+                "## Suspensão institucional GovFlow/SEMA\n"
+                f"Macroetapa de origem: {current_state}\n"
+                f"Motivo da suspensão: {notes.strip()}\n"
+                f"Responsável atual: {self._name(issue_before.assigned_to)}\n"
+                f"Decisão registrada por: {user.name}"
+            )
+        elif action == "resume_demand":
+            if not notes or not notes.strip():
+                raise WorkflowTransitionError("O motivo da retomada é obrigatório.")
+            reference = (evidence_reference or "").strip()
+            if evidence_applicable and not reference:
+                raise WorkflowTransitionError(
+                    "Informe a evidência aplicável registrada no Redmine."
+                )
+            if evidence_applicable and reference not in {
+                str(value)
+                for attachment in issue_before.attachments or []
+                for value in (attachment.id, attachment.filename, attachment.content_url)
+                if value is not None
+            }:
+                raise WorkflowTransitionError(
+                    "A evidência indicada não está vinculada à demanda no Redmine."
+                )
+            notes = (
+                "## Retomada de suspensão GovFlow/SEMA\n"
+                f"Macroetapa de retorno: {suspension.origin_state}\n"
+                f"Suspensão em: {suspension.created_at}\n"
+                f"Motivo original: {suspension.reason}\n"
+                f"Responsável preservado: {suspension.responsible}\n"
+                f"Motivo da retomada: {notes.strip()}\n"
+                f"Responsável pela decisão: {user.name}\n"
+                f"Evidência da retomada: {reference if evidence_applicable else 'Não aplicável'}"
+            )
         changes: dict[str, object] = {"status_id": target.id}
         if notes and notes.strip():
             changes["notes"] = notes.strip()
@@ -158,6 +239,10 @@ class RedmineWorkflowService:
         raise WorkflowTransitionError(
             f"O status atual '{current_name or 'não informado'}' não possui mapeamento PDS."
         )
+
+    @staticmethod
+    def _name(value: dict[str, object] | None) -> str:
+        return str(value.get("name") or "Não informado") if value else "Não informado"
 
     @staticmethod
     def _load_states() -> dict[str, tuple[str, ...]]:

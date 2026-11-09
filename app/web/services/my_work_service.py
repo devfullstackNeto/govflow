@@ -14,6 +14,12 @@ from app.modules.redmine.application.issue_classification_service import (
 )
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.role_experience_service import RoleExperienceService
+from app.web.services.workflow_progress_service import (
+    EXPECTED_OWNER,
+    NEXT_ACTION,
+    TRANSVERSE_STATUSES,
+    WorkflowProgressService,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -24,8 +30,13 @@ class WorkItem:
     demand_key: str
     subject: str
     stage: str
+    macro_stage: str
+    operational_state: str | None
     current_owner: str
+    expected_owner: str
     next_action: str
+    project: str
+    updated_at: str
 
 
 @dataclass(frozen=True)
@@ -38,7 +49,7 @@ class MyWorkData:
 
 
 class MyWorkService:
-    """Consulta estados relevantes ao papel, inclusive Nova sem responsável."""
+    """Consulta a fila pessoal real; o simulador preserva a fila por papel."""
 
     def build(
         self,
@@ -47,10 +58,19 @@ class MyWorkService:
     ) -> MyWorkData:
         if reader is None:
             return MyWorkData((), (), (), (), "Redmine não configurado.")
+        if not user.authenticated:
+            return MyWorkData(
+                (),
+                (),
+                (),
+                (),
+                "Identidade institucional não disponível.",
+            )
         try:
             _, _, statuses = reader.demand_options()
             trackers = reader.trackers()
-            focus = RoleExperienceService().for_user(user).focus_statuses
+            experience = RoleExperienceService()
+            focus = experience.focus_statuses(user)
             status_ids = [
                 str(status.id)
                 for status in statuses
@@ -62,14 +82,40 @@ class MyWorkService:
                 IssueClassification.PDS,
                 trackers,
             )
-            page = reader.issues_page(
-                limit=50,
-                offset=0,
-                status_id="|".join(status_ids),
-                tracker_id=tracker_filter,
-                sort="updated_on:desc",
-            )
-            items = tuple(self._item(issue) for issue in page.issues)
+            query: dict[str, object] = {
+                "limit": 50,
+                "offset": 0,
+                "status_id": "|".join(status_ids),
+                "tracker_id": tracker_filter,
+                "sort": "updated_on:desc",
+            }
+            if not user.demo:
+                query["assigned_to_id"] = user.redmine_user_id
+            page = reader.issues_page(**query)
+            issues = list(page.issues)
+            if not user.demo:
+                authored_query = dict(query)
+                authored_query.pop("assigned_to_id", None)
+                authored_query["author_id"] = user.redmine_user_id
+                authored = reader.issues_page(**authored_query).issues
+                issues = list(
+                    {
+                        int(getattr(issue, "id")): issue
+                        for issue in (*issues, *authored)
+                    }.values()
+                )
+                issues = [
+                    issue
+                    for issue in issues
+                    if experience.contextual_actions(
+                        user,
+                        str((getattr(issue, "status", None) or {}).get("name") or ""),
+                        issue,
+                    )
+                    or str((getattr(issue, "status", None) or {}).get("name") or "")
+                    == "Bloqueada"
+                ]
+            items = tuple(self._item(issue) for issue in issues)
             blocked = tuple(item for item in items if item.stage == "Bloqueada")
             validations = tuple(item for item in items if item.stage == "Em Validação Técnica")
             homologations = tuple(item for item in items if item.stage == "Em Homologação")
@@ -97,27 +143,22 @@ class MyWorkService:
         identifier = int(getattr(issue, "id"))
         status = getattr(issue, "status", {}) or {}
         assigned_to = getattr(issue, "assigned_to", None) or {}
+        project = getattr(issue, "project", None) or {}
         stage = str(status.get("name") or "Não informado")
         return WorkItem(
             issue_id=identifier,
             demand_key=f"DEM-{identifier}",
             subject=str(getattr(issue, "subject", "Sem assunto")),
             stage=stage,
+            macro_stage=WorkflowProgressService.macro_stage_label(stage),
+            operational_state=stage if stage in TRANSVERSE_STATUSES else None,
             current_owner=str(assigned_to.get("name") or "Não atribuído"),
+            expected_owner=EXPECTED_OWNER.get(stage, "Responsável não definido"),
             next_action=MyWorkService._next_action(stage),
+            project=str(project.get("name") or "Projeto não informado"),
+            updated_at=str(getattr(issue, "updated_on", None) or "Indisponível"),
         )
 
     @staticmethod
     def _next_action(stage: str) -> str:
-        return {
-            "Nova": "Realizar triagem",
-            "Em Triagem": "Concluir triagem",
-            "Em Análise": "Concluir análise",
-            "Planejada": "Iniciar execução",
-            "Em Execução": "Atualizar execução",
-            "Em Validação Técnica": "Validar tecnicamente",
-            "Em Homologação": "Homologar",
-            "Implantada": "Enviar para recebimento",
-            "Em Recebimento": "Registrar recebimento",
-            "Bloqueada": "Tratar impedimento",
-        }.get(stage, "Acompanhar demanda")
+        return NEXT_ACTION.get(stage, "Acompanhar demanda")

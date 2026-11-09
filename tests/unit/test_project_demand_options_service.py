@@ -79,7 +79,9 @@ def test_project_options_confirms_trackers_members_and_custom_fields() -> None:
 def test_project_options_can_differ_between_projects() -> None:
     options = ProjectDemandOptionsService().build(Reader(), 2)
 
-    assert options.trackers == []
+    assert [tracker.id for tracker in options.trackers] == [3, 4]
+    assert options.compatibility.trackers_confirmed is False
+    assert any("trackers=[]" in warning for warning in options.warnings)
     assert options.assignees == []
 
 

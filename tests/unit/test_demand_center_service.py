@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import httpx
 
+from app.modules.identity import CurrentUser, DemoRole, ProjectRoleAssignment
 from app.web.services.demand_center_service import DemandCenterService, DemandFilters
 
 
@@ -159,3 +160,36 @@ def test_list_returns_sanitized_error_when_redmine_is_unavailable() -> None:
 
     assert data.error == "Não foi possível consultar as demandas no Redmine."
     assert data.issues == []
+
+
+def test_personal_demands_combine_author_and_assignee_without_duplicates() -> None:
+    class PersonalReader(Reader):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = []
+
+        def issues_page(self, **kwargs):
+            self.calls.append(kwargs)
+            result = super().issues_page(**kwargs)
+            result.total_count = 1
+            return result
+
+    reader = PersonalReader()
+    user = CurrentUser(
+        "Ana",
+        DemoRole.DEMANDANTE,
+        demo=False,
+        redmine_user_id=5,
+        login="ana",
+        project_roles=(
+            ProjectRoleAssignment(1, frozenset({DemoRole.DEMANDANTE})),
+        ),
+    )
+
+    data = DemandCenterService().personal(reader, user, "https://redmine.example")
+
+    assert data.total_count == 1
+    assert data.issues[0].id == 9
+    assert reader.calls[0]["author_id"] == 5
+    assert reader.calls[1]["assigned_to_id"] == 5
+    assert all(call["tracker_id"] == "4" for call in reader.calls)

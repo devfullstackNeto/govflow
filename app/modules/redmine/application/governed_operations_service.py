@@ -31,11 +31,46 @@ class GovernedOperationsService:
     def request_complement(self, issue_id: int, user: CurrentUser, pending: str) -> Issue:
         return self._transition(issue_id, user, "request_complement", "Pendências", pending)
 
+    def complement_demand(self, issue_id: int, user: CurrentUser, response: str) -> Issue:
+        return self._transition(
+            issue_id,
+            user,
+            "complement_demand",
+            "Complementação respondida",
+            response,
+        )
+
     def reject(self, issue_id: int, user: CurrentUser, reason: str) -> Issue:
         return self._transition(issue_id, user, "reject", "Rejeição", reason)
 
     def reopen(self, issue_id: int, user: CurrentUser, reason: str) -> Issue:
         return self._transition(issue_id, user, "reopen", "Reabertura", reason)
+
+    def suspend(self, issue_id: int, user: CurrentUser, reason: str) -> Issue:
+        if not reason or not reason.strip():
+            raise ValueError("Informe o motivo da suspensão.")
+        return self._workflow.transition(
+            issue_id, user, "suspend_demand", reason.strip()
+        ).issue
+
+    def resume_suspended(
+        self,
+        issue_id: int,
+        user: CurrentUser,
+        reason: str,
+        evidence_applicable: bool = False,
+        evidence_reference: str | None = None,
+    ) -> Issue:
+        if not reason or not reason.strip():
+            raise ValueError("Informe o motivo da retomada.")
+        return self._workflow.transition(
+            issue_id,
+            user,
+            "resume_demand",
+            reason.strip(),
+            evidence_applicable=evidence_applicable,
+            evidence_reference=evidence_reference,
+        ).issue
 
     def mark_duplicate(
         self,

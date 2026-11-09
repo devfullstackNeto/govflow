@@ -119,3 +119,121 @@ def test_transition_rejects_legacy_issue_before_writing() -> None:
     with pytest.raises(WorkflowTransitionError, match="legado SEMA"):
         service.transition(18, CurrentUser("Ana", DemoRole.ANALISTA), "triage")
     assert requests == []
+
+
+@pytest.mark.parametrize(
+    ("origin", "origin_state"),
+    [
+        ("Em Análise", "Em Análise / Refinamento"),
+        ("Priorizada", "Priorizada / Backlog"),
+        ("Planejada", "Planejada / Autorizada"),
+    ],
+)
+def test_suspension_resumes_only_to_its_journal_origin(
+    origin: str, origin_state: str
+) -> None:
+    identifiers = {"Em Análise": 9, "Priorizada": 10, "Planejada": 11, "Suspensa": 19}
+    writes: list[dict[str, object]] = []
+
+    class SuspensionReader:
+        current = origin
+        journals: list[dict[str, object]] = []
+
+        def demand_options(self):
+            return [], [], [
+                IssueStatus(id=identifier, name=name)
+                for name, identifier in identifiers.items()
+            ]
+
+        def issue(self, issue_id: int) -> Issue:
+            return Issue(
+                id=issue_id,
+                subject="Teste descartável",
+                project={"id": 1197, "name": "SEMA"},
+                tracker={"id": 2, "name": "Demanda"},
+                status={"id": identifiers[self.current], "name": self.current},
+                assigned_to={"id": 1377, "name": "Analista responsável"},
+                journals=self.journals,
+            )
+
+    reader = SuspensionReader()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        changes = json.loads(request.content)["issue"]
+        writes.append(changes)
+        previous = reader.current
+        reader.current = next(
+            name for name, identifier in identifiers.items()
+            if identifier == changes["status_id"]
+        )
+        reader.journals.append(
+            {
+                "created_on": "2026-10-14T10:00:00Z",
+                "user": {"name": "Ana"},
+                "notes": changes["notes"],
+                "details": [
+                    {
+                        "property": "attr",
+                        "name": "status_id",
+                        "old_value": str(identifiers[previous]),
+                        "new_value": str(identifiers[reader.current]),
+                    }
+                ],
+            }
+        )
+        return httpx.Response(204)
+
+    service = RedmineWorkflowService(_writer(handler), reader)
+    user = CurrentUser("Ana", DemoRole.ADMINISTRADOR)
+    service.transition(99, user, "suspend_demand", "Aguardar deliberação")
+    assert reader.current == "Suspensa"
+    assert f"Macroetapa de origem: {origin_state}" in writes[0]["notes"]
+    assert "Motivo da suspensão: Aguardar deliberação" in writes[0]["notes"]
+    assert "assigned_to_id" not in writes[0]
+
+    with pytest.raises(WorkflowTransitionError, match="não está vinculada"):
+        service.transition(
+            99,
+            user,
+            "resume_demand",
+            "Deliberação concluída",
+            evidence_applicable=True,
+            evidence_reference="inexistente.pdf",
+        )
+    assert len(writes) == 1
+
+    service.transition(99, user, "resume_demand", "Deliberação concluída")
+    assert reader.current == origin
+    assert writes[1]["status_id"] == identifiers[origin]
+    assert "Motivo da retomada: Deliberação concluída" in writes[1]["notes"]
+    assert "Responsável pela decisão: Ana" in writes[1]["notes"]
+    assert "assigned_to_id" not in writes[1]
+
+
+def test_resume_refuses_missing_origin_without_writing() -> None:
+    requests: list[httpx.Request] = []
+
+    class SuspendedReader:
+        def demand_options(self):
+            return [], [], [IssueStatus(id=19, name="Suspensa")]
+
+        def issue(self, issue_id: int) -> Issue:
+            return Issue(
+                id=issue_id,
+                subject="Sem histórico",
+                project={"id": 1197, "name": "SEMA"},
+                tracker={"id": 2, "name": "Demanda"},
+                status={"id": 19, "name": "Suspensa"},
+                journals=[],
+            )
+
+    service = RedmineWorkflowService(
+        _writer(lambda request: requests.append(request) or httpx.Response(204)),
+        SuspendedReader(),
+    )
+    with pytest.raises(WorkflowTransitionError, match="origem da suspensão"):
+        service.transition(
+            99, CurrentUser("Ana", DemoRole.ADMINISTRADOR),
+            "resume_demand", "Deliberação concluída",
+        )
+    assert requests == []

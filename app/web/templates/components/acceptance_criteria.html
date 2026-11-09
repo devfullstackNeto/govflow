@@ -1,0 +1,31 @@
+{% macro acceptance_criteria_editor(context) -%}
+<div class="acceptance-editor" data-acceptance-editor>
+  <input type="hidden" name="acceptance_criteria_json" data-acceptance-json value="">
+  <div class="acceptance-list" data-acceptance-list>
+    {% for criterion in context['items'] %}
+    <article class="acceptance-item" data-acceptance-item>
+      <span class="acceptance-order" data-acceptance-order>{{ loop.index }}</span>
+      <label>Descrição do critério *<textarea data-acceptance-description required>{{ criterion.description }}</textarea></label>
+      <label class="acceptance-required"><input type="checkbox" data-acceptance-required{% if criterion.required %} checked{% endif %}> Obrigatório</label>
+      <div class="acceptance-actions"><button type="button" class="button button-secondary" data-acceptance-up aria-label="Mover critério para cima">↑</button><button type="button" class="button button-secondary" data-acceptance-down aria-label="Mover critério para baixo">↓</button><button type="button" class="button button-secondary" data-acceptance-remove>Remover</button></div>
+    </article>
+    {% else %}
+    <article class="acceptance-item" data-acceptance-item>
+      <span class="acceptance-order" data-acceptance-order>1</span>
+      <label>Descrição do critério *<textarea data-acceptance-description required></textarea></label>
+      <label class="acceptance-required"><input type="checkbox" data-acceptance-required checked> Obrigatório</label>
+      <div class="acceptance-actions"><button type="button" class="button button-secondary" data-acceptance-up aria-label="Mover critério para cima">↑</button><button type="button" class="button button-secondary" data-acceptance-down aria-label="Mover critério para baixo">↓</button><button type="button" class="button button-secondary" data-acceptance-remove>Remover</button></div>
+    </article>
+    {% endfor %}
+  </div>
+  <button type="button" class="button button-secondary" data-acceptance-add>Adicionar critério</button>
+  <template data-acceptance-template><article class="acceptance-item" data-acceptance-item><span class="acceptance-order" data-acceptance-order></span><label>Descrição do critério *<textarea data-acceptance-description required></textarea></label><label class="acceptance-required"><input type="checkbox" data-acceptance-required checked> Obrigatório</label><div class="acceptance-actions"><button type="button" class="button button-secondary" data-acceptance-up aria-label="Mover critério para cima">↑</button><button type="button" class="button button-secondary" data-acceptance-down aria-label="Mover critério para baixo">↓</button><button type="button" class="button button-secondary" data-acceptance-remove>Remover</button></div></article></template>
+  <small>Ordene condições objetivas e indique quais são obrigatórias. O conjunto será preservado no campo “Critérios de Aceite” do Redmine.</small>
+</div>
+{%- endmacro %}
+
+{% macro acceptance_criteria_readonly(context) -%}
+<div class="acceptance-readonly">
+  {% if context['items'] %}<ol>{% for criterion in context['items'] %}<li><span class="acceptance-index">{{ loop.index }}</span><span class="acceptance-description">{{ criterion.description }}</span><span class="badge">{{ 'Obrigatório' if criterion.required else 'Opcional' }}</span></li>{% endfor %}</ol>{% else %}<p class="empty">Critérios ainda não registrados.</p>{% endif %}
+</div>
+{%- endmacro %}

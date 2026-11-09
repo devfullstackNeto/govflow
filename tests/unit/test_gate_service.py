@@ -25,6 +25,71 @@ def _issue(**values: object) -> Issue:
     return Issue.model_validate(payload)
 
 
+def _lifecycle_journals() -> list[dict[str, object]]:
+    vt = "\n".join(
+        f"**VT{index:02d} - Item {index}:** Conforme" for index in range(1, 11)
+    )
+    return [
+        {
+            "notes": (
+                "## Conclusão da Execução\n"
+                "**Resumo do que foi executado:** Implementação concluída\n"
+                "**Versão, build ou release:** 21A.1\n"
+                "**Revisão técnica ou por pares:** Revisão aprovada\n"
+                "**Testes básicos executados:** Testes aprovados\n"
+                "**Critérios aplicáveis verificados:** Critérios atendidos\n"
+                "**Evidências técnicas:** Relatório de CI"
+            )
+        },
+        {
+            "notes": (
+                "## Validação Técnica\n"
+                f"{vt}\n"
+                "**Versão validada:** 21A.1\n"
+                "**Ambiente validado:** Homologação\n"
+                "**Resultado dos critérios de aceite:** Atendidos\n"
+                "**Evidências e referências:** Relatório VT\n"
+                "**Decisão:** Aprovar validação"
+            )
+        },
+        {"notes": "## Homologação Funcional\n**Resultado:** Homologada"},
+        {
+            "notes": (
+                "## Registro de Implantação e Monitoramento\n"
+                "**Plano de implantação:** Plano aprovado\n"
+                "**Plano de rollback:** Rollback testado\n"
+                "**Verificação de segurança:** Conforme\n"
+                "**Preparação da operação:** Equipe orientada\n"
+                "**Versão implantada:** 21A.1\n"
+                "**Resultado da implantação:** Implantada com sucesso\n"
+                "**Evidências da implantação:** Log de implantação\n"
+                "**Monitoramento inicial:** Estável"
+            )
+        },
+        {
+            "notes": (
+                "## Preparação do Recebimento\n"
+                "**Aceite da entrega:** Aceita\n"
+                "**Medição realizada:** Medição 21A\n"
+                "**Verificação de SLA:** Atendido\n"
+                "**Parecer de recebimento:** Favorável\n"
+                "**Documentação conferida:** Completa\n"
+                "**Evidências de recebimento:** Termo assinado"
+            )
+        },
+        {
+            "notes": (
+                "## Encerramento Institucional\n"
+                "**Documentação final:** Repositório atualizado\n"
+                "**Pendências remanescentes:** Nenhuma\n"
+                "**Transição para operação ou sustentação:** Concluída\n"
+                "**Lições aprendidas:** Registro consolidado\n"
+                "**Evidências de encerramento:** Ata final"
+            )
+        },
+    ]
+
+
 def test_gate_passes_when_all_real_requirements_are_present() -> None:
     service = GateService(
         {"G3": {"name": "Pronta", "requirements": ["assignee", "acceptance_criteria"]}}
@@ -75,19 +140,14 @@ def test_gate_exception_requires_governance_and_complete_information() -> None:
         raise GateBlockedError(evaluation)
 
 
-def test_post_deployment_gates_use_receipt_and_closing_evidence() -> None:
+def test_post_deployment_gates_use_structured_journals() -> None:
     service = GateService(
         {
             "G7": {"name": "Recebimento", "requirements": ["receipt_evidence"]},
             "G8": {"name": "Encerramento", "requirements": ["closing_evidence"]},
         }
     )
-    issue = _issue(
-        custom_fields=[
-            {"name": "Evidência de Recebimento", "value": "Termo 2026-08"},
-            {"name": "Parecer Fiscal", "value": "Favorável"},
-        ]
-    )
+    issue = _issue(journals=_lifecycle_journals())
 
     assert service.evaluate("G7", issue).passed
     assert service.evaluate("G8", issue).passed
@@ -107,16 +167,11 @@ def test_g6_guards_deployment_not_homologation_decision() -> None:
 def test_all_institutional_gates_have_pass_and_fail_scenarios() -> None:
     service = GateService()
     complete = _issue(
-        journals=[{"id": 1, "notes": "Implementação concluída"}],
+        journals=_lifecycle_journals(),
         custom_fields=[
             {"name": "Área Solicitante", "value": "CSTI"},
             {"name": "Urgência Declarada", "value": "Alta"},
             {"name": "Critérios de Aceite", "value": "Critério 1"},
-            {"name": "VT04 Evidências anexadas", "value": "Conforme"},
-            {"name": "Evidência de Homologação", "value": "Aceite"},
-            {"name": "Evidência de Implantação", "value": "Deploy"},
-            {"name": "Evidência de Recebimento", "value": "Termo"},
-            {"name": "Parecer Fiscal", "value": "Favorável"},
         ],
     )
     incomplete = _issue(
