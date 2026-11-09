@@ -54,10 +54,13 @@ class RedmineCommandService:
         user: CurrentUser,
         action: str,
         notes: str | None = None,
+        *,
+        record_changes: dict[str, object] | None = None,
     ) -> TransitionResult:
         return RedmineWorkflowService(self.writer, self.reader).transition(
             issue_id,
             user,
             action,
             notes,
+            record_changes=record_changes,
         )

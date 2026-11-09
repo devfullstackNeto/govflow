@@ -19,7 +19,8 @@ class Reader:
         return [], [], [IssueStatus(id=11, name="Cancelada"), IssueStatus(id=12, name="Duplicada")]
 
     def issue(self, issue_id: int) -> Issue:
-        self.issue_calls += 1
+        if issue_id == 18:
+            self.issue_calls += 1
         return Issue(
             id=issue_id,
             subject="Demanda",
@@ -51,7 +52,7 @@ def _operations(requests: list[httpx.Request]) -> GovernedOperationsService:
         {"Registrada": ("Cancelada", "Duplicada")},
         GateService({}),
     )
-    return GovernedOperationsService(workflow, writer)
+    return GovernedOperationsService(workflow)
 
 
 @pytest.mark.parametrize(

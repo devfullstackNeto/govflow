@@ -3,15 +3,13 @@
 from app.modules.identity import CurrentUser
 from app.modules.redmine.application.models import Issue
 from app.modules.redmine.application.workflow_service import RedmineWorkflowService
-from app.modules.redmine.providers.issue_writer import IssueWriter
 
 
 class GovernedOperationsService:
     """Converte intenções de negócio em notas e transições confirmadas."""
 
-    def __init__(self, workflow: RedmineWorkflowService, writer: IssueWriter) -> None:
+    def __init__(self, workflow: RedmineWorkflowService) -> None:
         self._workflow = workflow
-        self._writer = writer
 
     def cancel(self, issue_id: int, user: CurrentUser, reason: str) -> Issue:
         return self._transition(issue_id, user, "cancel", "Cancelamento", reason)
@@ -84,8 +82,9 @@ class GovernedOperationsService:
         if original_issue_id == issue_id:
             raise ValueError("A demanda original deve ser diferente da demanda atual.")
         detail = self._required("Duplicidade", reason)
-        self._writer.create_relation(issue_id, original_issue_id)
-        return self._workflow.transition(issue_id, user, "mark_duplicate", detail).issue
+        return self._workflow.transition(
+            issue_id, user, "mark_duplicate", detail, original_issue_id=original_issue_id
+        ).issue
 
     def _transition(
         self,

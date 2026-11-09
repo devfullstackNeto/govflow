@@ -12,6 +12,7 @@ from app.modules.redmine.application.issue_classification_service import (
     IssueClassification,
     IssueClassificationService,
 )
+from app.modules.redmine.application.pds_status import canonical_status
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.role_experience_service import RoleExperienceService
 from app.web.services.workflow_progress_service import (
@@ -74,7 +75,7 @@ class MyWorkService:
             status_ids = [
                 str(status.id)
                 for status in statuses
-                if status.name in focus or status.name == "Bloqueada"
+                if canonical_status(status.name) in (*focus, "Bloqueada")
             ]
             if not status_ids:
                 return MyWorkData((), (), (), ())
@@ -90,6 +91,8 @@ class MyWorkService:
                 "sort": "updated_on:desc",
             }
             if not user.demo:
+                if user.redmine_user_id is None:
+                    return MyWorkData((), (), (), (), "Identidade institucional não disponível.")
                 query["assigned_to_id"] = user.redmine_user_id
             page = reader.issues_page(**query)
             issues = list(page.issues)
@@ -107,18 +110,29 @@ class MyWorkService:
                 issues = [
                     issue
                     for issue in issues
-                    if experience.contextual_actions(
+                    if any(
+                        str((getattr(issue, field, None) or {}).get("id") or "")
+                        == str(user.redmine_user_id)
+                        for field in ("author", "assigned_to")
+                    )
+                    and (experience.contextual_actions(
                         user,
                         str((getattr(issue, "status", None) or {}).get("name") or ""),
                         issue,
                     )
                     or str((getattr(issue, "status", None) or {}).get("name") or "")
-                    == "Bloqueada"
+                    == "Bloqueada")
                 ]
             items = tuple(self._item(issue) for issue in issues)
             blocked = tuple(item for item in items if item.stage == "Bloqueada")
-            validations = tuple(item for item in items if item.stage == "Em Validação Técnica")
-            homologations = tuple(item for item in items if item.stage == "Em Homologação")
+            validations = tuple(
+                item for item in items
+                if canonical_status(item.stage) == "Em Validação Técnica"
+            )
+            homologations = tuple(
+                item for item in items
+                if canonical_status(item.stage) == "Em Homologação"
+            )
             assigned = tuple(
                 item
                 for item in items
@@ -145,6 +159,7 @@ class MyWorkService:
         assigned_to = getattr(issue, "assigned_to", None) or {}
         project = getattr(issue, "project", None) or {}
         stage = str(status.get("name") or "Não informado")
+        canonical = canonical_status(stage)
         return WorkItem(
             issue_id=identifier,
             demand_key=f"DEM-{identifier}",
@@ -153,8 +168,8 @@ class MyWorkService:
             macro_stage=WorkflowProgressService.macro_stage_label(stage),
             operational_state=stage if stage in TRANSVERSE_STATUSES else None,
             current_owner=str(assigned_to.get("name") or "Não atribuído"),
-            expected_owner=EXPECTED_OWNER.get(stage, "Responsável não definido"),
-            next_action=MyWorkService._next_action(stage),
+            expected_owner=EXPECTED_OWNER.get(canonical, "Responsável não definido"),
+            next_action=MyWorkService._next_action(canonical),
             project=str(project.get("name") or "Projeto não informado"),
             updated_at=str(getattr(issue, "updated_on", None) or "Indisponível"),
         )

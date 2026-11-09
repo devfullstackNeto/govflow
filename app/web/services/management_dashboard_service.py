@@ -15,6 +15,7 @@ from app.modules.redmine.application.issue_classification_service import (
     IssueClassification,
     IssueClassificationService,
 )
+from app.modules.redmine.application.pds_status import canonical_status
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.scoped_redmine_reader import ScopedRedmineReader
 from app.web.services.workflow_progress_service import (
@@ -449,6 +450,10 @@ class ManagementDashboardService:
         )
 
     def _health(self, issues, gate_states):
+        pending_homologation = sum(
+            canonical_status(self._name(self._value(issue, "status"))) == "Em Homologação"
+            for issue in issues
+        )
         acceptance_missing = sum(not self._has_acceptance(issue) for issue in issues)
         inconsistent = sum(self._inconsistent(issue) for issue in issues)
         unknown_gates = sum(state == "Dados insuficientes" for state in gate_states.values())
@@ -515,8 +520,8 @@ class ManagementDashboardService:
             Metric(
                 "pending_homologation",
                 "Homologações pendentes",
-                sum(self._name(self._value(i, "status")) == "Em Homologação" for i in issues),
-                str(sum(self._name(self._value(i, "status")) == "Em Homologação" for i in issues)),
+                pending_homologation,
+                str(pending_homologation),
             ),
             Metric(
                 "documents",
@@ -770,7 +775,8 @@ class ManagementDashboardService:
         return (
             bool(closed)
             if closed is not None
-            else self._name(status) in {"Encerrada", "Rejeitada", "Cancelada"}
+            else canonical_status(self._name(status))
+            in {"Encerrada", "Rejeitada", "Cancelada", "Duplicada"}
         )
 
     @staticmethod

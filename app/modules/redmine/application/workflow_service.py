@@ -17,6 +17,7 @@ from app.modules.redmine.application.issue_classification_service import (
     IssueClassificationService,
 )
 from app.modules.redmine.application.models import Issue, IssueStatus
+from app.modules.redmine.application.pds_status import load_status_aliases
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.modules.redmine.application.suspension_service import SuspensionService
 from app.modules.redmine.infrastructure.operational_diagnostics import operational_diagnostics
@@ -67,6 +68,14 @@ class RedmineWorkflowService:
         "block_homologation": "Bloqueada",
         "reopen": "Em Triagem",
     }
+    _SPECIFIC_ORIGINS = {
+        "triage": "Registrada",
+        "complement_demand": "Em Complementação",
+        "resume_execution": "Bloqueada",
+        "reject_homologation": "Em Homologação",
+        "block_homologation": "Em Homologação",
+        "reopen": "Encerrada",
+    }
 
     @classmethod
     def target_state_for_action(cls, action: str) -> str | None:
@@ -93,6 +102,7 @@ class RedmineWorkflowService:
         )
         return bool(
             current_state and target in cls._load_transitions().get(current_state, ())
+            and cls._SPECIFIC_ORIGINS.get(action, current_state) == current_state
         )
 
     def __init__(
@@ -118,6 +128,9 @@ class RedmineWorkflowService:
         gate_exception: GateException | None = None,
         evidence_applicable: bool = False,
         evidence_reference: str | None = None,
+        *,
+        record_changes: dict[str, object] | None = None,
+        original_issue_id: int | None = None,
     ) -> TransitionResult:
         if user.demo and not AuthorizationService().can(user, action):
             raise PermissionError(f"{user.role} não possui permissão para {action}.")
@@ -134,6 +147,8 @@ class RedmineWorkflowService:
                 "Este registro pertence ao legado SEMA e não recebe comandos do PDS 2.0."
             )
         current_state = self._macro_state(issue_before)
+        if action in {"request_complement", "complement_demand"} and not (notes or "").strip():
+            raise WorkflowTransitionError("Informe as pendências ou a resposta da complementação.")
         statuses = self._reader.demand_options()[2]
         suspension = None
         if action == "resume_demand":
@@ -144,11 +159,18 @@ class RedmineWorkflowService:
                 )
             target_state = suspension.origin_state
         allowed_targets = self._transitions.get(current_state, ())
-        if target_state not in allowed_targets:
+        if (
+            target_state not in allowed_targets
+            or self._SPECIFIC_ORIGINS.get(action, current_state) != current_state
+        ):
             raise WorkflowTransitionError(
                 f"A transição de '{current_state}' para '{target_state}' não é permitida."
             )
-        evaluation = self._gates.for_action(action, issue_before)
+        record = record_changes or {}
+        if set(record) - {"notes", "custom_fields", "priority_id"}:
+            raise WorkflowTransitionError("O registro contém atributos não permitidos.")
+        proposed = self._with_record(issue_before, record) if record else issue_before
+        evaluation = self._gates.for_action(action, proposed)
         if (
             evaluation is not None
             and not evaluation.passed
@@ -197,9 +219,24 @@ class RedmineWorkflowService:
                 f"Responsável pela decisão: {user.name}\n"
                 f"Evidência da retomada: {reference if evidence_applicable else 'Não aplicável'}"
             )
-        changes: dict[str, object] = {"status_id": target.id}
-        if notes and notes.strip():
+        changes: dict[str, object] = {**record, "status_id": target.id}
+        if notes and notes.strip() and "notes" not in record:
             changes["notes"] = notes.strip()
+        if action == "mark_duplicate":
+            if original_issue_id is None or original_issue_id <= 0 or original_issue_id == issue_id:
+                raise WorkflowTransitionError("Informe uma demanda original válida e diferente.")
+            original = self._reader.issue(original_issue_id)
+            if original.id != original_issue_id or not AuthorizationService().can(
+                user, "view_demand", original
+            ):
+                raise PermissionError("A demanda original não está disponível para seu perfil.")
+            if not any(
+                relation.get("relation_type") == "duplicates"
+                and relation.get("issue_id") == issue_id
+                and relation.get("issue_to_id") == original_issue_id
+                for relation in issue_before.relations or []
+            ):
+                self._writer.create_relation(issue_id, original_issue_id)
         self._writer.update(issue_id, changes)
         issue = self._reader.issue(issue_id)
         if int(issue.status.get("id") or 0) != target.id:
@@ -216,6 +253,29 @@ class RedmineWorkflowService:
             target_state=target_state,
             target_status_id=target.id,
         )
+
+    def _with_record(self, issue: Issue, record: dict[str, object]) -> Issue:
+        proposed = issue.model_copy(deep=True)
+        if record.get("notes"):
+            proposed.journals = [*(proposed.journals or []), {"notes": record["notes"]}]
+        if fields := record.get("custom_fields"):
+            by_id = {int(field["id"]): field for field in proposed.custom_fields or []}
+            for field in fields:
+                identifier = int(field["id"])
+                by_id[identifier] = {**by_id.get(identifier, {}), **field}
+            proposed.custom_fields = list(by_id.values())
+        if "priority_id" in record:
+            priority = next(
+                (
+                    item for item in self._reader.demand_options()[1]
+                    if item.id == record["priority_id"]
+                ),
+                None,
+            )
+            if priority is None:
+                raise WorkflowTransitionError("A prioridade do registro não está no catálogo.")
+            proposed.priority = {"id": priority.id, "name": priority.name}
+        return proposed
 
     def _resolve_status(self, state: str, statuses: list[IssueStatus]) -> IssueStatus:
         configured_names = self._states.get(state)
@@ -246,17 +306,7 @@ class RedmineWorkflowService:
 
     @staticmethod
     def _load_states() -> dict[str, tuple[str, ...]]:
-        document = parse_yaml_file(Path("configs/sema/pds_workflow.yaml"))
-        raw_states = (
-            document.get("spec", {}).get("states", {}) if isinstance(document, dict) else {}
-        )
-        if not isinstance(raw_states, dict):
-            return {}
-        return {
-            str(state): tuple(str(name) for name in names)
-            for state, names in raw_states.items()
-            if isinstance(names, list)
-        }
+        return load_status_aliases()
 
     @staticmethod
     def _load_transitions() -> dict[str, tuple[str, ...]]:

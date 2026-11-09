@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from urllib.parse import urlencode
 
 import httpx
@@ -662,6 +663,9 @@ def institutional_priority_wsjf(
     }
 
 
+_COMMAND_LOCKS = tuple(Lock() for _ in range(128))
+
+
 @app.post("/demands/{issue_id}/commands")
 async def update_demand(
     request: Request,
@@ -680,6 +684,7 @@ async def update_demand(
     unblock_owner: str | None = Form(None),
     original_issue_id: int | None = Form(None),
     expected_updated_on: str | None = Form(None),
+    expected_status: str | None = Form(None),
 ):
     reader, _, _ = _read_services(request)
     settings = ConfigManager().load()
@@ -719,12 +724,19 @@ async def update_demand(
         }.items()
         if value is not None
     }
+    # Serialize the official decision within this worker. No await while holding the lock.
+    command_lock = _COMMAND_LOCKS[issue_id % len(_COMMAND_LOCKS)]
+    command_lock.acquire()
     try:
         user = _current_user(request)
         command = RedmineCommandService(_issue_writer_for(settings, user), reader)
         current_issue = reader.issue(issue_id)
-        if expected_updated_on is not None and expected_updated_on != (
-            current_issue.updated_on or ""
+        if (
+            expected_updated_on is not None
+            and expected_updated_on != (current_issue.updated_on or "")
+        ) or (
+            expected_status is not None
+            and expected_status != str(current_issue.status.get("name") or "")
         ):
             raise HTTPException(
                 status_code=409,
@@ -787,37 +799,19 @@ async def update_demand(
             user.name,
         )
         if institutional_record is not None:
-            status_name = str(current_issue.status.get("name") or "")
-            if not RedmineWorkflowService.action_is_configured_for_status(
-                status_name, action
-            ):
-                raise ValueError("A etapa atual não permite esta transição institucional.")
-            proposed = current_issue.model_copy(deep=True)
-            proposed.journals = [
-                *(proposed.journals or []),
-                {"notes": institutional_record.notes},
-            ]
-            updated_fields = {
-                int(field["id"]): field
-                for field in institutional_record.custom_fields or []
-            }
-            proposed.custom_fields = [
-                {**field, "value": updated_fields[int(field["id"])]["value"]}
-                if int(field["id"]) in updated_fields else field
-                for field in proposed.custom_fields or []
-            ]
-            if priority_id_from_decision is not None:
-                proposed.priority = {"id": priority.id, "name": priority.name}
-            gate = GateService().for_action(action, proposed)
-            if gate is not None and not gate.passed:
-                raise GateBlockedError(gate)
-            institutional_changes: dict[str, object] = {"notes": institutional_record.notes}
+            if changes or notes:
+                raise ValueError("Envie somente os campos do formulário institucional.")
+            record_changes: dict[str, object] = {"notes": institutional_record.notes}
             if institutional_record.custom_fields:
-                institutional_changes["custom_fields"] = institutional_record.custom_fields
+                record_changes["custom_fields"] = institutional_record.custom_fields
             if priority_id_from_decision is not None:
-                institutional_changes["priority_id"] = priority_id_from_decision
-            command.writer.update(issue_id, institutional_changes)
-        if notes:
+                record_changes["priority_id"] = priority_id_from_decision
+            issue = command.transition(
+                issue_id, user, action, reason, record_changes=record_changes
+            ).issue
+        elif notes:
+            if action != "comment":
+                raise ValueError("Use a ação de comentário para enviar uma nota avulsa.")
             issue = command.comment(issue_id, user, notes)
         elif changes:
             issue = command.update(issue_id, user, action, changes)
@@ -833,8 +827,7 @@ async def update_demand(
             "resume_demand",
         }:
             operations = GovernedOperationsService(
-                RedmineWorkflowService(command.writer, command.reader),
-                command.writer,
+                RedmineWorkflowService(command.writer, command.reader)
             )
             if action == "cancel":
                 issue = operations.cancel(issue_id, user, reason or "")
@@ -845,7 +838,9 @@ async def update_demand(
             elif action == "complement_demand":
                 issue = operations.complement_demand(issue_id, user, reason or "")
             elif action == "mark_duplicate":
-                issue = operations.mark_duplicate(issue_id, user, original_issue_id, reason or "")
+                issue = operations.mark_duplicate(
+                    issue_id, user, original_issue_id, reason or ""
+                )
             elif action == "reject":
                 issue = operations.reject(issue_id, user, reason or "")
             elif action == "suspend_demand":
@@ -927,6 +922,8 @@ async def update_demand(
         ) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        command_lock.release()
     document_warning = None
     if institutional_record is not None and institutional_record.document:
         document_warning = _attach_process_document_for_completed_action(
@@ -2119,6 +2116,7 @@ def kanban_transition_preview(
     issue_id: int,
     target: str,
     from_status: str,
+    from_updated_on: str | None = None,
 ):
     """Pré-valida um gesto do Kanban; não altera a issue nem a coluna."""
 
@@ -2128,7 +2126,10 @@ def kanban_transition_preview(
     try:
         issue = reader.issue(issue_id)
         observed_status = str(issue.status.get("name") or "")
-        if observed_status != from_status:
+        if observed_status != from_status or (
+            from_updated_on not in (None, "", "Indisponível")
+            and from_updated_on != issue.updated_on
+        ):
             return JSONResponse(
                 {
                     "ok": False,

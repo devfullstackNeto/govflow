@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from app.modules.identity import AuthorizationService, CurrentUser, DemoRole
+from app.modules.redmine.application.pds_status import canonical_status
 from app.modules.redmine.application.workflow_service import RedmineWorkflowService
 
 
@@ -286,7 +287,9 @@ class RoleExperienceService:
                     "block_homologation",
                 },
             )
-            for action, label, description, requires_reason in candidates.get(status, ())
+            for action, label, description, requires_reason in candidates.get(
+                canonical_status(status), ()
+            )
             if authorization.can(user, action, resource)
             and RedmineWorkflowService.action_is_configured_for_status(status, action)
         )

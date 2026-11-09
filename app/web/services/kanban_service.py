@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from starlette.exceptions import HTTPException
 
 from app.infrastructure.parsers import parse_yaml_file
 from app.modules.identity import CurrentUser
@@ -127,7 +128,16 @@ class KanbanService:
             if state_column is None:
                 continue
             if source is None or state_column.key in self.TRANSVERSE_KEYS:
-                source = self._source_issue(reader, demand.id) or source
+                try:
+                    refreshed = self._source_issue(reader, demand.id)
+                except HTTPException as error:
+                    if error.status_code in {403, 404}:
+                        continue
+                    raise
+                if refreshed is not None:
+                    if self._name(self._value(refreshed, "status")) != demand.status:
+                        continue
+                    source = refreshed
             column = self._display_column(state_column, source, center.statuses)
             actions = RoleExperienceService().contextual_actions(user, demand.status, source)
             allowed_targets = tuple(
@@ -236,6 +246,10 @@ class KanbanService:
             return None
         try:
             return reader.issue(issue_id)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in {403, 404}:
+                raise HTTPException(error.response.status_code) from error
+            return None
         except (AttributeError, httpx.HTTPError, KeyError, TypeError, ValueError):
             return None
 

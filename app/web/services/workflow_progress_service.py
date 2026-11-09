@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from app.modules.redmine.application.pds_status import canonical_status
+
 MAIN_FLOW = (
     "Nova",
     "Em Triagem",
@@ -23,6 +25,7 @@ EXCEPTIONAL_STATUSES = {
     "Suspensa",
     "Rejeitada",
     "Cancelada",
+    "Duplicada",
 }
 TRANSVERSE_STATUSES = {
     "Em Complementação",
@@ -176,6 +179,7 @@ class WorkflowProgressService:
 
     def build(self, issue: object, statuses: list[object]) -> WorkflowProgress:
         current_status = self._name(self._value(issue, "status"))
+        canonical = canonical_status(current_status)
         names_by_id = {
             str(self._value(status, "id")): self._value(status, "name") for status in statuses
         }
@@ -208,26 +212,27 @@ class WorkflowProgressService:
                 current_status if current_status in TRANSVERSE_STATUSES else None
             ),
             operational_since=self._operational_since(current_status, events),
-            next_action=NEXT_ACTION.get(current_status, "Consultar o status no Redmine"),
-            expected_owner=EXPECTED_OWNER.get(current_status, "Responsável não definido"),
+            next_action=NEXT_ACTION.get(canonical, "Consultar o status no Redmine"),
+            expected_owner=EXPECTED_OWNER.get(canonical, "Responsável não definido"),
             steps=steps,
             events=events,
-            recognized=current_status in MAIN_FLOW or current_status in EXCEPTIONAL_STATUSES,
+            recognized=canonical in MAIN_FLOW or canonical in EXCEPTIONAL_STATUSES,
         )
 
     @staticmethod
     def macro_status(current_status: str, events: list[WorkflowEvent]) -> str:
         """Resolve a macroetapa sem transformar estados transversais em etapas."""
 
+        current_status = canonical_status(current_status)
         if current_status in MAIN_FLOW:
             return current_status
         if current_status not in TRANSVERSE_STATUSES:
             return current_status
         cursor = current_status
         for event in reversed(events):
-            if event.new_status != cursor:
+            if canonical_status(event.new_status) != cursor:
                 continue
-            cursor = event.old_status
+            cursor = canonical_status(event.old_status)
             if cursor in MAIN_FLOW:
                 return cursor
         return TRANSVERSE_FALLBACKS[current_status]

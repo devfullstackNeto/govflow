@@ -7,6 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from app.infrastructure.parsers import parse_yaml_file
+from app.modules.redmine.application.pds_status import canonical_status
 
 
 class IssueClassification(StrEnum):
@@ -47,7 +48,7 @@ class IssueClassificationService:
             and tracker_name in self._policy.pds_trackers
             and status_id is not None
             and status_id < self._policy.legacy_catalog_min_id
-            and status_name in self._policy.pds_statuses
+            and canonical_status(status_name) in self._policy.pds_statuses
         )
         field_evidence = any(
             self._is_pds_field(field) for field in (self._value(issue, "custom_fields") or [])

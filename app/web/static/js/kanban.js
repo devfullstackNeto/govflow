@@ -358,7 +358,7 @@
       }
       announce(`Confirmando status, permissão e gate da demanda #${card.dataset.issueId}…`);
       try {
-        const query = new URLSearchParams({ target: targetState, from_status: card.dataset.status });
+        const query = new URLSearchParams({ target: targetState, from_status: card.dataset.status, from_updated_on: card.dataset.updated });
         const response = await fetch(`/api/demands/${card.dataset.issueId}/kanban-transition?${query}`, { headers: { Accept: "application/json" } });
         const payload = await response.json();
         if (!response.ok || !payload.ok) {

@@ -67,6 +67,7 @@
         <header><div><p class="eyebrow">Ação institucional</p><h2 id="action-{{ action.action }}-title">{% if action.action == 'analyze' and complement_evaluation %}Avaliar complementação{% else %}{{ action.label }}{% endif %}</h2><p>{% if action.action == 'triage' %}Iniciar qualificação da demanda{% elif action.action == 'analyze' and complement_evaluation %}Verificar resposta do Demandante{% else %}{{ action.description }}{% endif %}</p></div><button type="button" class="icon-button" data-action-close aria-label="Fechar">×</button></header>
         <input type="hidden" name="action" value="{{ action.action }}">
         <input type="hidden" name="expected_updated_on" value="{{ detail.issue.updated_at or '' }}">
+        <input type="hidden" name="expected_status" value="{{ detail.issue.status }}">
         <div class="dialog-body">
           {% if action.action == 'triage' %}
           <section class="action-form-block" aria-labelledby="triage-routing-title">

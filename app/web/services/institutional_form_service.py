@@ -70,6 +70,7 @@ class InstitutionalFormService:
         if action == "homologate_with_reservation" and not normalized.get("reservations"):
             errors["reservations"] = "Informe as ressalvas da homologação."
         expected_decisions = {
+            "analyze": {"Apta para análise"},
             "technical_validate": {"Aprovar validação", "Aprovar com ressalva"},
             "homologate": {"Homologada"},
             "homologate_with_reservation": {"Homologada com ressalvas"},
@@ -77,6 +78,8 @@ class InstitutionalFormService:
         expected = expected_decisions.get(action)
         if expected and normalized.get("decision") not in expected:
             errors["decision"] = "A decisão informada não corresponde à ação selecionada."
+        if action == "analyze" and normalized.get("complement") == "Sim":
+            errors["complement"] = "Use Solicitar complementação para registrar as pendências."
         if errors:
             raise InstitutionalFormValidationError(errors)
 

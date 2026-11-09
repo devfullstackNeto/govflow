@@ -1,4 +1,6 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +12,7 @@ from app.modules.redmine.application.gate_service import (
     GateState,
 )
 from app.modules.redmine.application.models import Issue, IssuePriority, IssueStatus
+from app.modules.redmine.domain.exceptions import RedmineIssueUpdateError
 from app.web import main
 
 
@@ -156,6 +159,7 @@ def test_analysis_to_prioritization_persists_structured_criteria_and_server_wsjf
     assert "**Prioridade final:** Normal" in journal
     assert reader.current.priority["name"] == "Normal"
     assert writer.calls[0]["priority_id"] == 2
+    assert len(writer.calls) == 1
     assert writer.calls[-1]["status_id"] == 10
 
 
@@ -192,6 +196,7 @@ def test_prioritized_to_planned_records_only_planning_authorization(monkeypatch)
     assert "priority_id" not in writer.calls[0]
     assert "## Autorização do Planejamento" in str(writer.calls[0]["notes"])
     assert "**Estratégia de execução:** Execução controlada" in str(writer.calls[0]["notes"])
+    assert len(writer.calls) == 1
     assert writer.calls[-1]["status_id"] == 11
 
 
@@ -220,7 +225,10 @@ def test_blocked_gate_does_not_leave_an_institutional_journal(monkeypatch) -> No
         (GateRequirement("acceptance_criteria", GateState.FAIL, "Critério pendente."),),
     )
     monkeypatch.setattr(
-        main, "GateService", lambda: SimpleNamespace(for_action=lambda *_args: blocked)
+        "app.modules.redmine.application.workflow_service.GateService",
+        lambda: SimpleNamespace(
+            for_action=lambda *_args: blocked, validate_exception=lambda *_args: False,
+        ),
     )
     client = TestClient(main.app)
     client.cookies.set("govflow_demo_role", "Analista CSTI")
@@ -245,3 +253,71 @@ def test_wsjf_endpoint_uses_the_same_server_service() -> None:
     assert response.status_code == 200
     assert response.json()["score"] == "5,50"
     assert response.json()["recommendation"] == "Alta"
+
+
+def test_redmine_refusal_does_not_write_a_separate_institutional_journal(monkeypatch):
+    reader, writer = configure(monkeypatch, 9, "Em Análise")
+    original = writer.update
+
+    def reject_transition(issue_id, changes):
+        if "status_id" in changes:
+            raise RedmineIssueUpdateError("Redmine recusou a alteração.", 409)
+        original(issue_id, changes)
+
+    monkeypatch.setattr(writer, "update", reject_transition)
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+    response = client.post(
+        "/demands/88/commands", data=analysis_payload(), headers={"Origin": "http://testserver"}
+    )
+    assert response.status_code == 409
+    assert writer.calls == []
+    assert reader.current.status["name"] == "Em Análise"
+    assert not reader.current.journals
+
+
+def test_concurrent_forms_from_same_snapshot_write_only_once(monkeypatch):
+    reader, writer = configure(monkeypatch, 9, "Em Análise")
+    snapshot = reader.current.updated_on or ""
+    barrier = Barrier(2, timeout=10)
+
+    def submit():
+        client = TestClient(main.app)
+        client.cookies.set("govflow_demo_role", "Analista CSTI")
+        barrier.wait()
+        return client.post(
+            "/demands/88/commands",
+            data={
+                **analysis_payload(), "expected_status": "Em Análise",
+                "expected_updated_on": snapshot,
+            },
+            headers={"Origin": "http://testserver"},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(submit) for _ in range(2)]
+        assert sorted(result.result(timeout=15) for result in results) == [200, 409]
+    assert len(writer.calls) == 1
+    assert reader.current.status["name"] == "Priorizada"
+
+
+def test_triage_decision_requiring_complementation_cannot_advance_to_analysis(monkeypatch):
+    reader, writer = configure(monkeypatch, 8, "Em Triagem")
+    client = TestClient(main.app)
+    client.cookies.set("govflow_demo_role", "Analista CSTI")
+    response = client.post(
+        "/demands/88/commands",
+        data={
+            "action": "analyze", "record__completeness": "Conforme",
+            "record__clarity": "Conforme", "record__requester_identified": "Conforme",
+            "record__correct_project": "Conforme", "record__demand_type": "Evolução",
+            "record__requester_area": "CSTI", "record__complement": "Sim",
+            "record__classification": "Demanda", "record__responsible": "Analista",
+            "record__decision": "Solicitar complementação",
+        },
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+    assert "complement" in response.json()["field_errors"]
+    assert not writer.calls
+    assert reader.current.status["name"] == "Em Triagem"

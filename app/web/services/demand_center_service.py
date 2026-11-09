@@ -16,6 +16,7 @@ from app.modules.redmine.application.issue_classification_service import (
     IssueClassification,
     IssueClassificationService,
 )
+from app.modules.redmine.application.pds_status import canonical_status
 from app.modules.redmine.application.read_service import RedmineReadService
 from app.web.services.checklist_progress_service import (
     ChecklistProgress,
@@ -449,6 +450,7 @@ class DemandCenterService:
         )
         classification = self._classifier.classify(issue)
         status = self._name(self._value(issue, "status"))
+        canonical = canonical_status(status)
         return DemandView(
             id=int(self._value(issue, "id") or 0),
             subject=str(self._value(issue, "subject") or "Sem assunto"),
@@ -464,12 +466,12 @@ class DemandCenterService:
             area=area,
             classification=classification.value,
             next_action=(
-                NEXT_ACTION.get(status, "Consultar o status no Redmine")
+                NEXT_ACTION.get(canonical, "Consultar o status no Redmine")
                 if classification is IssueClassification.PDS
                 else None
             ),
             expected_owner=(
-                EXPECTED_OWNER.get(status, "Responsável não definido")
+                EXPECTED_OWNER.get(canonical, "Responsável não definido")
                 if classification is IssueClassification.PDS
                 else None
             ),
