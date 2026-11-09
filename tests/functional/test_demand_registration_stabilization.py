@@ -48,7 +48,7 @@ def test_wizard_script_protects_data_and_navigation() -> None:
 
 def test_draft_api_saves_without_accessing_redmine(monkeypatch, tmp_path) -> None:
     service = DemandDraftService(tmp_path / "drafts.json")
-    monkeypatch.setattr(main, "DemandDraftService", lambda: service)
+    monkeypatch.setattr(main, "_drafts", lambda: service)
     monkeypatch.setattr(
         main,
         "ConfigManager",

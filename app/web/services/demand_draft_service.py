@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import uuid
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock
 
 
 @dataclass(frozen=True)
@@ -22,8 +23,6 @@ class DemandDraft:
 
 class DemandDraftService:
     """Persistência local de rascunhos; nunca acessa ou cria dados no Redmine."""
-
-    _lock = Lock()
 
     def __init__(self, path: Path = Path(".govflow/demand-drafts.json")) -> None:
         self._path = path
@@ -43,8 +42,8 @@ class DemandDraftService:
         }
         now = datetime.now(UTC).isoformat()
         identifier = draft_id or uuid.uuid4().hex
-        with self._lock:
-            records = self._read()
+        with self._mutation():
+            records = self._read(strict=True)
             existing = records.get(identifier)
             if existing and existing.get("owner") != owner:
                 raise PermissionError("O rascunho pertence a outro usuário.")
@@ -76,8 +75,8 @@ class DemandDraftService:
         return DemandDraft(**record)
 
     def delete(self, draft_id: str, owner: str) -> bool:
-        with self._lock:
-            records = self._read()
+        with self._mutation():
+            records = self._read(strict=True)
             record = records.get(draft_id)
             if not record or record.get("owner") != owner:
                 return False
@@ -85,20 +84,32 @@ class DemandDraftService:
             self._write(records)
         return True
 
-    def _read(self) -> dict[str, dict[str, object]]:
-        if not self._path.exists():
-            return {}
+    @contextmanager
+    def _mutation(self):
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self._path.with_suffix(".lock.sqlite3")
+        with closing(sqlite3.connect(lock_path, timeout=5)) as lock, lock:
+            lock.execute("BEGIN IMMEDIATE")
+            yield
+
+    def _read(self, *, strict: bool = False) -> dict[str, dict[str, object]]:
         try:
             value = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            if not isinstance(value, dict):
+                raise ValueError("Rascunhos em formato inválido.")
+        except FileNotFoundError:
             return {}
-        return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            if strict:
+                raise
+            return {}
+        return value
 
     def _write(self, records: dict[str, dict[str, object]]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(records, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        with temporary.open("w", encoding="utf-8") as output:
+            json.dump(records, output, ensure_ascii=False, indent=2)
+            output.flush()
+            os.fsync(output.fileno())
         os.replace(temporary, self._path)

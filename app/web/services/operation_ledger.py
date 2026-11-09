@@ -6,19 +6,29 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+SUBMISSIONS = "CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, issue_id INTEGER)"
+COMMANDS = (
+    "CREATE TABLE IF NOT EXISTS issue_commands "
+    "(issue_id INTEGER PRIMARY KEY, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+)
+
 
 class OperationLedger:
     def __init__(self, path: Path = Path(".govflow/operations.sqlite3")) -> None:
         self.path = path
+
+    def initialize(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path, timeout=5)) as database, database:
+            database.execute(SUBMISSIONS)
+            database.execute(COMMANDS)
 
     def reserve(self, key: str) -> tuple[bool, int | None]:
         """Retorna se a reserva é nova e o ID já confirmado, quando existir."""
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=10)) as database, database:
-            database.execute(
-                "CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, issue_id INTEGER)"
-            )
+            database.execute(SUBMISSIONS)
             cursor = database.execute(
                 "INSERT OR IGNORE INTO operations (key, issue_id) VALUES (?, NULL)", (key,)
             )
@@ -48,10 +58,7 @@ class OperationLedger:
         """Reserve a mutation across processes sharing this local database."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=2)) as database, database:
-            database.execute(
-                "CREATE TABLE IF NOT EXISTS issue_commands "
-                "(issue_id INTEGER PRIMARY KEY, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-            )
+            database.execute(COMMANDS)
             return bool(database.execute(
                 "INSERT OR IGNORE INTO issue_commands(issue_id) VALUES (?)", (issue_id,),
             ).rowcount)

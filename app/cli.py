@@ -5,6 +5,7 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from app import __version__
 from app.bootstrap.runtime import Runtime
 from app.commands.system import register_system_commands
 
@@ -90,21 +91,43 @@ def monitor(
     poll_seconds: int = typer.Option(15, min=1, max=300),
 ) -> None:
     """Executa o monitor e a fila fora do servidor web."""
-    import time
+    import logging
+    import signal
+    import sqlite3
+    from threading import Event
 
     from app.infrastructure.configuration import ConfigManager
     from app.modules.monitoring.worker import Monitor
 
     try:
         worker = Monitor.configured(ConfigManager().load())
-    except (ValueError, OSError):
+    except (ValueError, OSError, sqlite3.Error):
         Console().print("Configuração do monitor inválida. Consulte o manual da Etapa 04.")
         raise typer.Exit(1) from None
-    while True:
-        worker.tick()
-        if once:
-            return
-        time.sleep(poll_seconds)
+    log = logging.getLogger("govflow.monitor")
+    stopping = Event()
+    signals = (signal.SIGINT, signal.SIGTERM)
+    previous = {item: signal.getsignal(item) for item in signals}
+    for item in signals:
+        signal.signal(item, lambda *_: stopping.set())
+    log.info("event=worker_started version=%s", __version__)
+    failures = 0
+    try:
+        while not stopping.is_set():
+            try:
+                worker.tick(stopping)
+                failures = 0
+            except (sqlite3.Error, OSError) as error:
+                failures += 1
+                log.error("event=worker_persistence_failure type=%s", type(error).__name__)
+                if once or failures >= 3:
+                    raise typer.Exit(1) from None
+            if once or stopping.wait(poll_seconds):
+                break
+    finally:
+        for item, handler in previous.items():
+            signal.signal(item, handler)
+        log.info("event=worker_stopped")
 
 
 @app.command("smtp-probe")
@@ -124,6 +147,43 @@ def smtp_probe(recipient: str = typer.Option(..., help="Caixa de teste autorizad
     Console().print(f"SMTP: {result.status}")
     if result.status != "accepted":
         raise typer.Exit(1)
+
+
+@app.command("backup-local")
+def backup_local_state(
+    context: typer.Context, destination: Path,
+    writers_stopped: bool = typer.Option(False, "--writers-stopped"),
+) -> None:
+    """Gera backup dos bancos e rascunhos com os escritores interrompidos."""
+    import sqlite3
+
+    from app.infrastructure.configuration import ConfigManager
+    from app.infrastructure.local_recovery import backup_local
+
+    if not writers_stopped:
+        raise typer.BadParameter("Pare web e worker antes de confirmar --writers-stopped.")
+    try:
+        settings = ConfigManager().load(config_file=context.obj.settings.config_file)
+        count = backup_local(settings, destination)
+    except (ValueError, OSError, sqlite3.Error) as error:
+        Console().print(f"Falha no backup local ({type(error).__name__}).")
+        raise typer.Exit(1) from None
+    Console().print(f"Backup local verificado. Arquivos: {count}.")
+
+
+@app.command("restore-local")
+def restore_local_state(bundle: Path, destination: Path) -> None:
+    """Valida um backup e restaura somente em diretório novo."""
+    import sqlite3
+
+    from app.infrastructure.local_recovery import restore_local
+
+    try:
+        count = restore_local(bundle, destination)
+    except (ValueError, OSError, sqlite3.Error) as error:
+        Console().print(f"Falha na restauração local ({type(error).__name__}).")
+        raise typer.Exit(1) from None
+    Console().print(f"Restauração isolada verificada. Arquivos: {count}.")
 
 
 @admin_app.command("validate-container")

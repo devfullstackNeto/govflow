@@ -213,6 +213,97 @@ def test_queue_recovers_pre_send_lease_and_never_replays_uncertain_send(scenario
     assert not mail.messages
 
 
+def test_backup_restores_policy_history_and_uncertain_delivery(scenario, tmp_path):
+    from time import perf_counter
+
+    from app.infrastructure.local_recovery import backup_local, restore_local
+    from app.modules.monitoring.store import MonitorStore
+    from app.web.services.demand_draft_service import DemandDraftService
+    from app.web.services.operation_ledger import OperationLedger
+
+    worker, _, mail, clock = scenario
+    day(clock, 5)
+    worker.scan(worker.store.policy())
+    now = int(clock[0].timestamp())
+    job = worker.store.claim(now)
+    assert worker.store.sending(job, now)
+    assert worker.store.claim(now + 301) is None
+    worker.store.prune(now + 86400)
+    assert rows(worker)[1][0]["status"] == "uncertain"
+    worker.settings.operation_store_path = tmp_path / "commands.sqlite3"
+    worker.settings.draft_store_path = tmp_path / "drafts.json"
+    ledger = OperationLedger(worker.settings.operation_store_path)
+    assert ledger.claim_issue(88)
+    assert ledger.reserve("synthetic-submission") == (True, None)
+    draft = DemandDraftService(worker.settings.draft_store_path).save(
+        owner="synthetic", values={"title": "Rascunho sintético"}, current_step=1,
+    )
+
+    backup, restored = tmp_path / "backup", tmp_path / "restored"
+    started = perf_counter()
+    assert backup_local(worker.settings, backup) == 3
+    backup_elapsed = perf_counter() - started
+    started = perf_counter()
+    assert restore_local(backup, restored) == 3
+    restore_elapsed = perf_counter() - started
+    recovered = MonitorStore(restored / "notifications.sqlite3")
+    assert recovered.policy().policy.enabled
+    assert recovered.claim(now + 1800) is None and not mail.messages
+    assert recovered.dashboard(frozenset({42}), None, None)[1][0]["status"] == "uncertain"
+    with recovered._central._connect() as db:
+        assert db.execute("SELECT result FROM monitor_attempt").fetchone()[0] == "uncertain"
+    restored_ledger = OperationLedger(restored / "operations.sqlite3")
+    assert not restored_ledger.claim_issue(88)
+    assert restored_ledger.reserve("synthetic-submission") == (False, None)
+    drafts = DemandDraftService(restored / "demand-drafts.json")
+    assert drafts.get(draft.id, "synthetic") == draft
+    assert drafts.get(draft.id, "other") is None
+    with pytest.raises(FileExistsError):
+        restore_local(backup, restored)
+    (backup / "demand-drafts.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="diverge"):
+        restore_local(backup, tmp_path / "corrupt-restore")
+    print(f"recovery files=3 backup_seconds={backup_elapsed:.4f} "
+          f"restore_seconds={restore_elapsed:.4f} uncertain=preserved")
+
+
+def test_worker_status_distinguishes_stale_and_backlog(scenario):
+    worker, _, _, clock = scenario
+    day(clock, 5)
+    now = int(clock[0].timestamp())
+    path = worker.settings.notification_store_path
+    status = worker.store.operational_status
+    assert status(path, now, 60, 60) == "stale"
+    worker.scan(worker.store.policy())
+    worker.store.heartbeat(now + 61)
+    assert status(path, now + 61, 60, 60) == "backlog"
+    assert status(path, now + 122, 60, 60) == "stale"
+
+
+def test_controlled_stop_leaves_queue_for_next_worker(scenario):
+    from threading import Event
+
+    worker, _, mail, clock = scenario
+    day(clock, 5)
+    worker.scan(worker.store.policy())
+    stopping = Event()
+    stopping.set()
+    worker.tick(stopping)
+    assert rows(worker)[1][0]["status"] == "queued"
+    assert not mail.messages
+    worker.tick()
+    assert rows(worker)[1][0]["status"] == "accepted"
+
+
+def test_mail_gate_keeps_restored_queue_pending(scenario):
+    worker, redmine, _, clock = scenario
+    day(clock, 5)
+    worker.scan(worker.store.policy())
+    paused = Monitor(worker.settings, redmine, redmine, clock=lambda: clock[0])
+    assert not paused.deliver_one()
+    assert rows(worker)[1][0]["status"] == "queued"
+
+
 @pytest.mark.parametrize(
     "change", ["owner", "project", "closed", "suspended", "private", "inactive"]
 )

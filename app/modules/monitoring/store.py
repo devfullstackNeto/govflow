@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS monitor_outbox (
     token TEXT, expires INTEGER, error TEXT
 );
 CREATE INDEX IF NOT EXISTS monitor_outbox_due ON monitor_outbox(status, due);
+CREATE TABLE IF NOT EXISTS monitor_heartbeat (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), seen INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS monitor_attempt (
     key TEXT NOT NULL, number INTEGER NOT NULL, started INTEGER NOT NULL,
     result TEXT, finished INTEGER, PRIMARY KEY(key, number)
@@ -90,6 +93,42 @@ class MonitorStore:
         self._central = NotificationStore(path)
         with self._central._connect() as db:
             db.executescript(SCHEMA)
+
+    def heartbeat(self, now: int) -> None:
+        with self._central._connect() as db:
+            db.execute(
+                "INSERT INTO monitor_heartbeat VALUES (1, ?) ON CONFLICT(singleton) "
+                "DO UPDATE SET seen=MAX(seen, excluded.seen)", (now,),
+            )
+
+    @staticmethod
+    def operational_status(path: Path, now: int, stale_after: int, overdue_after: int) -> str:
+        if not path.is_file():
+            return "not_initialized"
+        try:
+            with closing(sqlite3.connect(
+                path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25,
+            )) as db:
+                initialized = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='monitor_heartbeat'"
+                ).fetchone()
+                if not initialized:
+                    return "not_initialized"
+                policy = db.execute(
+                    "SELECT config FROM monitor_policy ORDER BY revision DESC LIMIT 1"
+                ).fetchone()
+                if not policy or not Policy.model_validate_json(policy[0]).enabled:
+                    return "disabled"
+                heartbeat = db.execute("SELECT seen FROM monitor_heartbeat").fetchone()
+                if not heartbeat or not now - stale_after <= heartbeat[0] <= now + 5:
+                    return "stale"
+                pending = db.execute(
+                    "SELECT 1 FROM monitor_outbox WHERE status='queued' AND due<? LIMIT 1",
+                    (now - overdue_after,),
+                ).fetchone()
+                return "backlog" if pending else "up"
+        except (sqlite3.Error, ValueError, OSError):
+            return "unavailable"
 
     def policy(self) -> Version:
         with self._central._connect() as db:
@@ -452,7 +491,7 @@ class MonitorStore:
             db.execute(
                 "DELETE FROM monitor_attempt WHERE finished<? AND key IN "
                 "(SELECT key FROM monitor_outbox "
-                "WHERE status NOT IN ('queued','leased','sending'))",
+                "WHERE status NOT IN ('queued','leased','sending','uncertain'))",
                 (cutoff,),
             )
             db.execute(
@@ -462,7 +501,7 @@ class MonitorStore:
             )
             db.execute(
                 "DELETE FROM monitor_outbox WHERE updated<? "
-                "AND status NOT IN ('queued','leased','sending')",
+                "AND status NOT IN ('queued','leased','sending','uncertain')",
                 (cutoff,),
             )
             db.execute(

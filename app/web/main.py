@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 from urllib.parse import urlencode
 
 import httpx
@@ -21,9 +22,11 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import __version__
 from app.infrastructure.configuration import ConfigManager
 from app.infrastructure.configuration.identity_policy import institutional, origin
 from app.infrastructure.health_check import HealthCheck
+from app.infrastructure.local_recovery import local_database_ready
 from app.modules.engineering.service import (
     EngineeringService,
     EnterpriseArchitectUnavailableError,
@@ -110,6 +113,7 @@ from app.web.services.management_dashboard_service import (
 )
 from app.web.services.my_work_service import MyWorkService
 from app.web.services.notification_service import NotificationService
+from app.web.services.notification_store import NotificationStore
 from app.web.services.operation_ledger import OperationLedger
 from app.web.services.permissions_service import PermissionCatalogService
 from app.web.services.process_document_service import ProcessDocumentService
@@ -123,10 +127,20 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 @asynccontextmanager
 async def _lifespan(_app):
     try:
-        ConfigManager().load()
+        settings = ConfigManager().load()
     except Exception:
         raise RuntimeError("Configuração GovFlow inválida. Execute govflow validate.") from None
-    yield
+    if institutional(settings):
+        try:
+            NotificationStore(settings.notification_store_path)
+            _operation_ledger(settings).initialize()
+        except (OSError, sqlite3.Error) as error:
+            logger.error("event=local_store_startup_failure type=%s", type(error).__name__)
+    logger.info("event=web_started version=%s", __version__)
+    try:
+        yield
+    finally:
+        logger.info("event=web_stopped")
 
 
 app = FastAPI(title="GovFlow", lifespan=_lifespan)
@@ -142,6 +156,19 @@ def _evidence_policy() -> EvidencePolicy:
         max_files=getattr(settings, "upload_max_files", 10),
         max_total_size=getattr(settings, "upload_max_total_size", 50 * 1024 * 1024),
     )
+
+
+def _drafts() -> DemandDraftService:
+    settings = ConfigManager().load()
+    return DemandDraftService(Path(getattr(
+        settings, "draft_store_path", ".govflow/demand-drafts.json",
+    )))
+
+
+def _operation_ledger(settings) -> OperationLedger:
+    return OperationLedger(Path(getattr(
+        settings, "operation_store_path", ".govflow/operations.sqlite3",
+    )))
 
 
 def _validated_evidence_files(files: object) -> list[EvidenceFile]:
@@ -174,13 +201,19 @@ async def operational_headers(request: Request, call_next):
         r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", supplied
     ) else str(uuid.uuid4())
     request.state.correlation_id = correlation_id
-    health = request.url.path in {"/health/live", "/health/ready"}
+    started = perf_counter()
+    health = request.url.path in {"/health/live", "/health/ready", "/health/worker"}
+    liveness = request.url.path == "/health/live" and request.method == "GET"
     secure = False
-    try:
-        settings = ConfigManager().load()
-    except Exception:
-        settings = None
-    if settings is None:
+    settings = None
+    if not liveness:
+        try:
+            settings = ConfigManager().load()
+        except Exception:
+            pass
+    if liveness:
+        response = await call_next(request)
+    elif settings is None:
         logger.error("event=config_rejected correlation=%s", correlation_id)
         response = Response("Configuração indisponível.", status_code=503)
     elif not health and not request_host_allowed(request, settings):
@@ -217,6 +250,12 @@ async def operational_headers(request: Request, call_next):
                     endpoint, response.status_code, correlation_id,
                 )
     response.headers["X-Correlation-ID"] = correlation_id
+    if not request.url.path.startswith("/static/"):
+        logger.info(
+            "event=http_request route=%s status=%s elapsed_ms=%.1f correlation=%s",
+            getattr(request.scope.get("route"), "name", "unknown"),
+            response.status_code, (perf_counter() - started) * 1000, correlation_id,
+        )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
@@ -345,9 +384,31 @@ def health_live():
     return {"application": "up"}
 
 
+@app.get("/health/worker")
+def health_worker():
+    settings = ConfigManager().load()
+    status = "not_configured"
+    if configured_projects(settings):
+        status = MonitorStore.operational_status(
+            settings.notification_store_path, int(datetime.now(UTC).timestamp()),
+            settings.monitor_stale_seconds, settings.monitor_backlog_seconds,
+        )
+    return JSONResponse(
+        {"worker": status},
+        status_code=200 if status in {"up", "disabled", "not_configured"} else 503,
+    )
+
+
 @app.get("/health/ready")
 def health_ready():
     settings = ConfigManager().load()
+    if institutional(settings) and not (
+        local_database_ready(settings.notification_store_path, "notifications")
+        and local_database_ready(settings.operation_store_path, "operations")
+    ):
+        return JSONResponse(
+            {"application": "up", "storage": "unavailable", "ready": False}, status_code=503,
+        )
     if not settings.redmine_url or not settings.redmine_api_key:
         return JSONResponse(
             {"application": "up", "redmine": "not_configured", "ready": False},
@@ -797,9 +858,7 @@ async def update_demand(
         user = _current_user(request)
         current_issue = reader.issue(issue_id)
         if not user.demo:
-            ledger = OperationLedger(Path(getattr(
-                settings, "operation_store_path", ".govflow/operations.sqlite3",
-            )))
+            ledger = _operation_ledger(settings)
             claimed = ledger.claim_issue(issue_id)
             if not claimed:
                 raise HTTPException(
@@ -1076,7 +1135,7 @@ def my_work(request: Request):
         context=_context(
             request,
             work=data,
-            drafts=DemandDraftService().list_for(current_user.storage_key),
+            drafts=_drafts().list_for(current_user.storage_key),
         ),
     )
 
@@ -1443,7 +1502,7 @@ async def save_demand_draft(request: Request):
             {"ok": False, "message": "Os dados do rascunho são inválidos."},
             status_code=400,
         )
-    draft = DemandDraftService().save(
+    draft = _drafts().save(
         owner=_current_user(request).storage_key,
         values=values,
         current_step=int(payload.get("currentStep", 0)),
@@ -1460,7 +1519,7 @@ async def save_demand_draft(request: Request):
 @app.get("/demands/drafts/{draft_id}")
 def resume_demand_draft(request: Request, draft_id: str):
     current_user = _current_user(request)
-    draft = DemandDraftService().get(draft_id, current_user.storage_key)
+    draft = _drafts().get(draft_id, current_user.storage_key)
     if draft is None:
         raise HTTPException(status_code=404, detail="Rascunho não encontrado.")
     reader, writer, base_url = _read_services(request)
@@ -1550,7 +1609,7 @@ def resume_demand_draft(request: Request, draft_id: str):
 
 @app.post("/demands/drafts/{draft_id}/delete")
 def delete_demand_draft(request: Request, draft_id: str):
-    DemandDraftService().delete(draft_id, _current_user(request).storage_key)
+    _drafts().delete(draft_id, _current_user(request).storage_key)
     return RedirectResponse("/my-work#drafts", status_code=303)
 
 
@@ -1823,6 +1882,7 @@ def create_demand(
         )
 
     submission_key = None
+    ledger = _operation_ledger(ConfigManager().load())
     if isinstance(submission_id, str) and submission_id:
         try:
             submission_key = f"{current_user.storage_key}:{uuid.UUID(submission_id).hex}"
@@ -1899,7 +1959,7 @@ def create_demand(
                 effective_tracker_id,
             )
         if submission_key:
-            fresh, previous_issue_id = OperationLedger().reserve(submission_key)
+            fresh, previous_issue_id = ledger.reserve(submission_key)
             if not fresh:
                 if previous_issue_id:
                     return RedirectResponse(f"/demands/{previous_issue_id}", status_code=303)
@@ -1914,10 +1974,10 @@ def create_demand(
             wizard.to_create_demand_input(summary, resolution.custom_fields)
         )
         if submission_key:
-            OperationLedger().complete(submission_key, issue.id)
+            ledger.complete(submission_key, issue.id)
     except ValidationError:
         if submission_key:
-            OperationLedger().release(submission_key)
+            ledger.release(submission_key)
         return _demand_form_response(
             request,
             error_message="Revise os dados obrigatórios da demanda antes de continuar.",
@@ -1929,7 +1989,7 @@ def create_demand(
         )
     except RedmineIssueCreationError as error:
         if submission_key and error.status_code in {400, 401, 403, 404, 422}:
-            OperationLedger().release(submission_key)
+            ledger.release(submission_key)
         return _demand_form_response(
             request=request,
             error_message=error.user_message,
@@ -1968,7 +2028,7 @@ def create_demand(
     )
     _sync_notifications(reader, issue.id)
     if draft_id:
-        DemandDraftService().delete(draft_id, current_user.storage_key)
+        _drafts().delete(draft_id, current_user.storage_key)
     return templates.TemplateResponse(
         request=request,
         name="demand_success.html",

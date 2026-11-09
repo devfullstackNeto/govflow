@@ -56,7 +56,10 @@ class Settings(BaseSettings):
     demo_email_recipient: str | None = None
     notification_store_path: Path = Path(".govflow/notifications.sqlite3")
     operation_store_path: Path = Path(".govflow/operations.sqlite3")
+    draft_store_path: Path = Path(".govflow/demand-drafts.json")
     monitor_project_ids: str = ""
+    monitor_stale_seconds: int = Field(default=420, ge=30, le=3600)
+    monitor_backlog_seconds: int = Field(default=900, ge=30, le=86400)
     monitor_scan_key: str | None = Field(default=None, exclude=True, repr=False)
     monitor_mail_enabled: bool = False
     monitor_mail_domains: str = ""

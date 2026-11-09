@@ -47,6 +47,7 @@ class Monitor:
         self.scanner = scanner
         self.directory = directory
         self.mail = mail or InstitutionalSmtp(settings)
+        self.mail_paused = mail is None and not settings.monitor_mail_enabled
         self.clock = clock or (lambda: datetime.now(UTC))
         self.store = MonitorStore(settings.notification_store_path)
         self.projects = configured_projects(settings)
@@ -74,16 +75,20 @@ class Monitor:
             _reader(settings, settings.redmine_api_key),
         )
 
-    def tick(self):
+    def tick(self, stopping=None):
         version = self.store.policy()
+        self.store.heartbeat(int(self.clock().timestamp()))
         if not version.policy.enabled:
             return
-        self.scan(version)
+        self.scan(version, stopping)
         for _ in range(version.policy.alert_limit):
+            if stopping is not None and stopping.is_set():
+                break
             if not self.deliver_one():
                 break
+            self.store.heartbeat(int(self.clock().timestamp()))
 
-    def scan(self, version) -> dict[str, int]:
+    def scan(self, version, stopping=None) -> dict[str, int]:
         now = self.clock()
         policy = version.policy
         result = {"evaluated": 0, "alerts": 0, "errors": 0}
@@ -104,6 +109,8 @@ class Monitor:
         completed = 0
         try:
             for project in projects:
+                if stopping is not None and stopping.is_set():
+                    break
                 if result["evaluated"] >= policy.scan_limit or time.monotonic() - start >= 60:
                     break
                 completed += 1
@@ -121,6 +128,8 @@ class Monitor:
                     continue
                 consumed = 0
                 for summary in page.issues:
+                    if stopping is not None and stopping.is_set():
+                        break
                     if time.monotonic() - start >= 60:
                         break
                     result["evaluated"] += 1
@@ -140,6 +149,8 @@ class Monitor:
                 self.store.set_cursor(project, position if position < page.total_count else 0)
             self.store.set_cursor(0, (offset + completed) % len(projects))
         finally:
+            if stopping is not None and stopping.is_set():
+                result["errors"] += 1
             finished = int(self.clock().timestamp())
             self.store.finish(token, finished, **result)
             self.store.prune(finished - policy.retention_days * 86400)
@@ -267,6 +278,9 @@ class Monitor:
         return Recipient(person.id, kind, "resolved" if address else "email_unavailable")
 
     def deliver_one(self) -> bool:
+        if self.mail_paused:
+            return False
+
         def now():
             return int(self.clock().timestamp())
 

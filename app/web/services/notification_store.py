@@ -60,7 +60,12 @@ class NotificationStore:
             )
             columns = {row[1] for row in db.execute("PRAGMA table_info(notifications)")}
             if "active" not in columns:
-                db.execute("ALTER TABLE notifications ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+                db.execute("BEGIN IMMEDIATE")
+                columns = {row[1] for row in db.execute("PRAGMA table_info(notifications)")}
+                if "active" not in columns:
+                    db.execute(
+                        "ALTER TABLE notifications ADD COLUMN active INTEGER NOT NULL DEFAULT 1"
+                    )
             db.execute(
                 "CREATE INDEX IF NOT EXISTS notification_recipient "
                 "ON notifications(recipient_key, read_at, occurred_at)"

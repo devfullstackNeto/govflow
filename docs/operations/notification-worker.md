@@ -49,3 +49,15 @@ Injete os segredos pelo mecanismo de serviço da instituição. O SMTP instituci
 - `blocked` indica que faltam condições de entrega. `cancelled` indica que o episódio, a política ou a visibilidade deixaram de autorizar a entrega. `dead` encerra a entrega após falha definitiva ou esgotamento das tentativas.
 - `accepted` significa aceitação SMTP. `uncertain` indica que o processo perdeu a confirmação após iniciar o envio. Consulte o relay e a caixa autorizada para reconciliar a ocorrência. O worker evita reenviar automaticamente resultados incertos. [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)
 - Use a API de backup online do SQLite ou pare portal e worker para obter uma cópia consistente. Valide a cópia isolada antes de qualquer restauração. A restauração retorna também a fila e o histórico ao ponto do backup. Antes de retomar o SMTP, reconcilie com o relay as entregas posteriores a esse ponto. [API de backup do SQLite](https://www.sqlite.org/backup.html)
+
+## Supervisão e conferência
+
+Configure o supervisor para iniciar o worker na raiz da instalação com os mesmos caminhos persistentes da web. Um serviço systemd pode usar `Type=simple`, `ExecStart=/opt/govflow/venv/bin/govflow monitor --poll-seconds 15`, `Restart=on-failure` e `RestartSec=10s`. Use uma conta sem privilégios administrativos. Envie SIGTERM e reserve tempo para a chamada em andamento terminar. O ajuste de `TimeoutStopSec` depende dos timeouts efetivos do Redmine e do SMTP. O ensaio Linux exercita o sinal diretamente.
+
+Para o processo web no mesmo host do proxy, use `ExecStart=/opt/govflow/venv/bin/govflow web`. Esse comando abre `127.0.0.1:8000`, configura o logger da aplicação e desativa o log bruto de acesso do Uvicorn. Defina `WorkingDirectory` na raiz da instalação e injete a configuração por ambiente, incluindo `GOVFLOW_CONFIG_FILE` quando aplicável. A política institucional deve determinar rotação, retenção e acesso aos logs.
+
+Use `/health/worker` para alertar sobre heartbeat e atraso de fila. A política desativada é um estado esperado. Um atraso pode refletir falha externa ou retentativa planejada. Consulte a visão administrativa e os logs antes de reiniciar.
+
+Com `GOVFLOW_MONITOR_MAIL_ENABLED=false`, o worker pode continuar observando demandas e deixa a fila SMTP pendente. Mantenha o processo parado durante a conferência de uma restauração para evitar alterações na projeção até a revisão dos dados.
+
+Para conferir um resultado incerto, registre o ID do evento, horário, tentativas e resposta no relay. Use a chave do evento para localizar o identificador da mensagem. Se o relay confirmar aceitação, registre a conclusão operacional e preserve a evidência. Se o relay confirmar rejeição, faça um novo envio apenas por procedimento autorizado, após confirmar destinatário e permissão atuais. Mantenha a ocorrência incerta quando o relay não confirmar o resultado. O worker conserva a ocorrência e suas tentativas além da retenção normal.

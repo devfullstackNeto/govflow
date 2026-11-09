@@ -8,9 +8,7 @@ import pytest
 
 from app.infrastructure.configuration.settings import Settings, get_settings
 from app.web import main
-from app.web.services.demand_draft_service import DemandDraftService
 from app.web.services.notification_service import NotificationService
-from app.web.services.operation_ledger import OperationLedger
 
 
 @pytest.fixture(autouse=True)
@@ -27,12 +25,8 @@ def isolate_local_tests(request, monkeypatch, tmp_path):
     monkeypatch.setenv(
         "GOVFLOW_NOTIFICATION_STORE_PATH", str(tmp_path / "notifications.sqlite3")
     )
-    monkeypatch.setattr(main, "DemandDraftService", lambda: DemandDraftService(
-        tmp_path / "drafts.json"
-    ))
-    monkeypatch.setattr(main, "OperationLedger", lambda: OperationLedger(
-        tmp_path / "operations.sqlite3"
-    ))
+    monkeypatch.setenv("GOVFLOW_DRAFT_STORE_PATH", str(tmp_path / "drafts.json"))
+    monkeypatch.setenv("GOVFLOW_OPERATION_STORE_PATH", str(tmp_path / "operations.sqlite3"))
 
     @lru_cache(maxsize=8)
     def notifications(path):
