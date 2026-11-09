@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block breadcrumb %}<a href="/admin/infrastructure">Administração</a> / Monitor{% endblock %}
+{% block content %}
+<header class="v6-page-header"><div><p class="eyebrow">Notificações institucionais</p>
+<h1>Monitor de inatividade</h1><p>Observações recentes do Redmine e fila de mensagens.</p></div>
+<span class="badge">{{ 'Ativo' if version.policy.enabled else 'Desativado' }}</span></header>
+<section class="card"><h2>Política institucional</h2>
+<p>Revisão {{ version.revision }}. Uma nova revisão inicia outra janela de acompanhamento.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if preview %}<p role="status">Prévia sem gravação. Nenhum alerta imediato. Limites propostos:
+{{ preview.alert_limit }} eventos por ciclo e {{ preview.recipient_daily_limit }} por pessoa ao dia.
+O primeiro aviso respeita o prazo da nova revisão.</p>{% endif %}
+<form method="post" action="/admin/monitor">
+  <input type="hidden" name="revision" value="{{ version.revision }}">
+  <label for="monitor-policy">Configuração JSON</label>
+  <textarea id="monitor-policy" name="policy_json" rows="17" cols="70" required>{{ policy_json }}</textarea>
+  <div><button class="button button-secondary" name="operation" value="preview">Prévia</button>
+  <button class="button" name="operation" value="save">Salvar política</button></div>
+</form></section>
+<section class="card"><h2>Demandas observadas</h2>
+<p>{{ inactive_count }} inativa(s) no recorte visível, limitado às 100 observações selecionadas.</p>
+<form method="get" action="/admin/monitor"><label>Projeto<select name="project_id">
+<option value="0">Todos</option>{% for id in projects %}<option value="{{ id }}"{% if id == project_id %} selected{% endif %}>#{{ id }}</option>{% endfor %}
+</select></label><label>Estado<input name="state" value="{{ state or '' }}"></label>
+<button class="button button-secondary">Filtrar</button></form>
+{% for (project, stage), total in distribution.items() %}<p>#{{ project }} · {{ stage }} · {{ total }}</p>{% endfor %}
+<div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Projeto</th><th>Estado</th>
+<th>Responsável</th><th>Dias sem ação</th><th>Última ação</th><th>Último alerta</th><th>Próximo</th>
+<th>Nível</th><th>Situação</th></tr></thead><tbody>
+{% for item in issues %}<tr><td><a href="/demands/{{ item.issue }}">#{{ item.issue }}</a></td>
+<td>#{{ item.project }}</td><td>{{ item.state }}</td><td>{{ item.owner or 'Sem responsável' }}</td>
+<td>{{ item.age }}</td><td>{{ item.last_action }}</td><td>{{ format_time(item.last_alert) }}</td>
+<td>{{ item.next_alert or '—' }}</td><td>{{ item.level }}</td><td>{{ item.disposition }}</td></tr>
+{% else %}<tr><td colspan="10">Nenhuma demanda confirmada no recorte.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card"><h2>Eventos e fila SMTP</h2><div class="table-scroll"><table>
+<thead><tr><th>Demanda</th><th>Evento</th><th>Destinatário (ID)</th><th>Data</th>
+<th>SMTP</th><th>Tentativas</th><th>Motivo</th></tr></thead><tbody>
+{% for item in events %}<tr><td><a href="/demands/{{ item.issue }}">#{{ item.issue }}</a></td>
+<td>{{ item.kind }}</td><td>{{ item.recipient }}</td><td>{{ format_time(item.created) }}</td>
+<td>{{ item.status or 'Somente interno' }}</td><td>{{ item.attempts or 0 }}</td>
+<td>{{ item.error or '—' }}</td></tr>
+{% else %}<tr><td colspan="7">Nenhum evento no recorte.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card"><h2>Últimas execuções</h2>
+{% for run in runs %}<p>{{ format_time(run.started) }} · {{ run.status }} ·
+{{ run.evaluated }} avaliadas · {{ run.alerts }} eventos · {{ run.errors }} falhas</p>
+{% else %}<p>Nenhuma execução registrada.</p>{% endfor %}</section>
+{% endblock %}

@@ -84,6 +84,48 @@ def admin_doctor(container: str | None = typer.Option(None, "--container")) -> N
     Console().print_json(data=status.__dict__)
 
 
+@app.command("monitor")
+def monitor(
+    once: bool = typer.Option(False, "--once", help="Executa um ciclo e encerra."),
+    poll_seconds: int = typer.Option(15, min=1, max=300),
+) -> None:
+    """Executa o monitor e a fila fora do servidor web."""
+    import time
+
+    from app.infrastructure.configuration import ConfigManager
+    from app.modules.monitoring.worker import Monitor
+
+    try:
+        worker = Monitor.configured(ConfigManager().load())
+    except (ValueError, OSError):
+        Console().print("Configuração do monitor inválida. Consulte o manual da Etapa 04.")
+        raise typer.Exit(1) from None
+    while True:
+        worker.tick()
+        if once:
+            return
+        time.sleep(poll_seconds)
+
+
+@app.command("smtp-probe")
+def smtp_probe(recipient: str = typer.Option(..., help="Caixa de teste autorizada.")) -> None:
+    """Envia uma única mensagem sintética quando explicitamente solicitado."""
+    from uuid import uuid4
+
+    from app.infrastructure.configuration import ConfigManager
+    from app.modules.monitoring.mail import InstitutionalSmtp
+
+    settings = ConfigManager().load()
+    if settings.demo_mode or settings.environment != "homologation":
+        Console().print("A sondagem só é permitida em homologação.")
+        raise typer.Exit(1)
+    result = InstitutionalSmtp(settings).send({"key": f"probe:{uuid4().hex}", "issue": None},
+                                             recipient)
+    Console().print(f"SMTP: {result.status}")
+    if result.status != "accepted":
+        raise typer.Exit(1)
+
+
 @admin_app.command("validate-container")
 def validate_container(container: str | None = typer.Option(None, "--container")) -> None:
     """Retorna OK somente quando Docker e um container Redmine ativo existem."""

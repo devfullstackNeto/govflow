@@ -3,6 +3,7 @@
 {% block content %}
 <header class="v6-page-header"><div><p class="eyebrow">Sistema</p><h1>Administração</h1><p>Catálogos, workflow e gates institucionais em visão somente leitura.</p></div><a class="button button-secondary" href="/environment">Ver diagnóstico</a></header>
 <nav class="admin-tabs" aria-label="Seções administrativas"><a aria-current="page" href="#integrations">Integrações</a><a href="#roles">Papéis</a><a href="#catalogs">Catálogos</a><a href="#workflow">Workflow</a><a href="#gates">Gates</a><a href="/environment">Diagnóstico</a><a href="#configuration">Configuração</a></nav>
+{% if not demo_mode %}<p><a class="button button-secondary" href="/admin/monitor">Monitor de inatividade</a></p>{% endif %}
 <section id="integrations" class="card"><header class="section-heading"><div><p class="eyebrow">Integrações</p><h2>Redmine</h2></div><span class="badge">{{ 'Conectado' if status.running else 'Indisponível' }}</span></header><dl><dt>Docker</dt><dd>{{ status.docker }}</dd><dt>Container</dt><dd>{{ status.container or 'Não identificado' }}</dd><dt>Aplicação</dt><dd>{{ status.rails }}</dd><dt>Dependências</dt><dd>{{ status.bundle }}</dd></dl></section>
 <section class="detail-grid admin-overview" aria-label="Visões administrativas">
   <article id="roles" class="card"><p class="eyebrow">Papéis</p><h2>RBAC institucional</h2><p>Permissões de interface e backend permanecem alinhadas aos nove perfis da RC1.</p></article>

@@ -6,7 +6,7 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -30,6 +30,9 @@ from app.modules.engineering.service import (
 from app.modules.governance import GovernanceService
 from app.modules.identity import AuthorizationService, CurrentUser, DemoRole, IdentityService
 from app.modules.identity.service import TrustedHeaderIdentityProvider
+from app.modules.monitoring.policy import Policy
+from app.modules.monitoring.store import MonitorStore
+from app.modules.monitoring.worker import configured_projects
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.command_service import RedmineCommandService
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
@@ -3285,3 +3288,97 @@ def admin_infrastructure(request: Request):
         name="admin.html",
         context=_context(request, status=status),
     )
+
+
+def _monitor_admin(request: Request):
+    user = _current_user(request)
+    settings = ConfigManager().load()
+    projects = frozenset(configured_projects(settings))
+    if (
+        user.demo or not projects
+        or not AuthorizationService().can(user, "administrative_configuration")
+        or any(DemoRole.ADMINISTRADOR not in user.roles_for(project) for project in projects)
+    ):
+        raise HTTPException(403, "Administração do monitor restrita ao escopo autorizado.")
+    return user, projects, MonitorStore(settings.notification_store_path)
+
+
+def _monitor_page(
+    request: Request, store, projects, project_id, state, *, preview=None, error=None,
+):
+    version = store.policy()
+    issues, events = store.dashboard(projects, project_id, state)
+    reader, _, _ = _read_services(request)
+    checked = {}
+
+    def visible(row):
+        key = row["issue"], row["project"]
+        if key not in checked:
+            try:
+                checked[key] = reader is not None and reader.can_view_notification_issue(*key)
+            except (httpx.HTTPError, StarletteHTTPException, AttributeError, ValueError):
+                checked[key] = False
+        return checked[key]
+
+    issues = [row for row in issues if visible(row)]
+    events = [
+        row for row in events if (not state or any(
+            item["issue"] == row["issue"] for item in issues
+        )) and (project_id is None or row["project"] == project_id) and visible(row)
+    ]
+    inactive = [
+        row for row in issues
+        if row["disposition"] in {"inativa", "destinatário indisponível", "gestor indisponível"}
+    ]
+    distribution = {}
+    for row in inactive:
+        key = row["project"], row["state"]
+        distribution[key] = distribution.get(key, 0) + 1
+    return templates.TemplateResponse(
+        request=request, name="monitor_admin.html",
+        context=_context(
+            request, refresh_notifications=False,
+            version=version, policy_json=(preview or version.policy).model_dump_json(indent=2),
+            issues=issues, events=events, runs=store.operational(projects),
+            projects=sorted(projects), project_id=project_id, state=state,
+            inactive_count=len(inactive), distribution=distribution,
+            preview=preview, error=error,
+            format_time=lambda value: (
+                datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds") if value else "—"
+            ),
+        ),
+        status_code=422 if error else 200,
+    )
+
+
+@app.get("/admin/monitor")
+def monitor_dashboard(request: Request, project_id: int | None = None, state: str | None = None):
+    _, projects, store = _monitor_admin(request)
+    return _monitor_page(request, store, projects, project_id or None, state)
+
+
+@app.post("/admin/monitor")
+def monitor_update(
+    request: Request, revision: int = Form(...), policy_json: str = Form(...),
+    operation: str = Form(...),
+):
+    user, projects, store = _monitor_admin(request)
+    try:
+        if len(policy_json) > 65536 or operation not in {"preview", "save"}:
+            raise ValueError("Formulário inválido.")
+        policy = Policy.model_validate_json(policy_json)
+        if (set(policy.project_rules) | set(policy.specific_rules)) - projects:
+            raise ValueError("Projeto fora do escopo.")
+        if policy.enabled and (not projects or not (policy.internal or policy.email)):
+            raise ValueError("Monitor sem escopo ou canal.")
+        if operation == "preview":
+            return _monitor_page(request, store, projects, None, None, preview=policy)
+        store.save_policy(
+            policy, revision, user.redmine_user_id, int(datetime.now(UTC).timestamp())
+        )
+    except ValueError:
+        return _monitor_page(
+            request, store, projects, None, None,
+            error="Política inválida ou desatualizada. Revise os campos e a revisão.",
+        )
+    return RedirectResponse("/admin/monitor", status_code=303)

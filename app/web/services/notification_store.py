@@ -76,7 +76,7 @@ class NotificationStore:
             before = db.execute("SELECT COUNT(*) FROM notifications").fetchone()[0]
             db.execute(
                 f"UPDATE notifications SET active = 0 WHERE issue_id IN ({placeholders}) "
-                "AND recipient_key LIKE ?",
+                "AND recipient_key LIKE ? AND event_key NOT LIKE 'inactivity:%'",
                 [*issue_ids, namespace],
             )
             db.executemany(
@@ -114,7 +114,8 @@ class NotificationStore:
         namespace = "demo:%" if demo else "user:%"
         with self._connect() as db:
             db.execute(
-                "UPDATE notifications SET active = 0 WHERE issue_id = ? AND recipient_key LIKE ?",
+                "UPDATE notifications SET active = 0 WHERE issue_id = ? "
+                "AND recipient_key LIKE ? AND event_key NOT LIKE 'inactivity:%'",
                 (issue_id, namespace),
             )
 

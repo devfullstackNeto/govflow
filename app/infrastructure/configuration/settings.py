@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     smtp_timeout: float = 5.0
     demo_email_recipient: str | None = None
     notification_store_path: Path = Path(".govflow/notifications.sqlite3")
+    monitor_project_ids: str = ""
+    monitor_scan_key: str | None = Field(default=None, exclude=True, repr=False)
+    monitor_mail_enabled: bool = False
+    monitor_mail_domains: str = ""
+    monitor_smtp_mode: Literal["starttls", "tls"] = "starttls"
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:
