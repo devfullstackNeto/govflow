@@ -43,6 +43,7 @@ class ScopedRedmineReader:
         self._authorization = AuthorizationService()
         self._projects = None
         self._memberships = {}
+        self._notification_issues = {}
 
     def _allows_project(self, project_id: int | None) -> bool:
         return self._authorization.can(
@@ -137,6 +138,20 @@ class ScopedRedmineReader:
             parent = issue.parent if visible(_id(issue.parent)) else None
             return issue.model_copy(update={"relations": relations, "parent": parent})
         return issue
+
+    def can_view_notification_issue(
+        self, issue_id: int, project_id: int, journal: str | None = None
+    ) -> bool:
+        """Recheck the current issue before displaying a cached notification."""
+        if issue_id not in self._notification_issues:
+            self._notification_issues[issue_id] = self._issues.issue(issue_id)
+        issue = self._notification_issues[issue_id]
+        return (
+            self._can_view_issue(issue_id, issue) and _id(issue.project) == project_id
+            and (journal is None or any(
+                str(item.get("id")) == journal for item in issue.journals or []
+            ))
+        )
 
     def _can_view_issue(self, issue_id, issue):
         return _id(issue) == issue_id and self._authorization.can(self._user, "view_demand", issue)

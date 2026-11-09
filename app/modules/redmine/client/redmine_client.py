@@ -7,6 +7,7 @@ from typing import TypeVar
 import httpx
 from pydantic import BaseModel
 
+from app.modules.redmine.client.actor import verify_actor
 from app.modules.redmine.client.pagination import RedminePage, RedminePaginator, Scalar
 
 Model = TypeVar("Model", bound=BaseModel)
@@ -45,14 +46,9 @@ class RedmineClient:
         login, user_id = self._actor
         headers = {"X-Redmine-Switch-User": login}
         if not self._actor_verified:
-            try:
-                response = self._client.get("/users/current.json", headers=headers)
-                response.raise_for_status()
-                observed = response.json()["user"]["id"]
-                if not login or not user_id or observed != user_id:
-                    raise ValueError("Unexpected Redmine actor")
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
-                raise httpx.RequestError("Não foi possível confirmar o usuário Redmine.") from error
+            if user_id <= 0:
+                raise httpx.RequestError("Não foi possível confirmar o usuário Redmine.")
+            verify_actor(self._client, login, user_id)
             self._actor_verified = True
         return headers
 

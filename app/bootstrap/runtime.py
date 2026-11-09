@@ -5,6 +5,7 @@ from pathlib import Path
 from app import __version__
 from app.application.dto.runtime import CheckResult, RuntimeInfo
 from app.infrastructure.configuration import ConfigManager, Settings
+from app.infrastructure.configuration.identity_policy import InstitutionalConfigError
 from app.infrastructure.health_check import HealthCheck
 from app.infrastructure.logging import configure_logger
 from app.modules.engineering.service import EngineeringService
@@ -32,7 +33,10 @@ class Runtime:
                 overrides={"log_level": log_level},
             )
         except Exception as error:
-            self._configuration_error = str(error)
+            self._configuration_error = (
+                str(error) if isinstance(error, InstitutionalConfigError)
+                else "Configuração inválida. Revise as variáveis e o YAML."
+            )
             self._settings = Settings.model_construct(
                 app_name="GovFlow",
                 log_level=log_level or "INFO",

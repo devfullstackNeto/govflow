@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.infrastructure.configuration.identity_policy import origin
+
 
 class RedmineModel(BaseModel):
     """Modelo permissivo para compatibilidade entre versões do Redmine."""
@@ -168,6 +170,11 @@ class Attachment(RedmineModel):
     content_url: str | None = None
     created_on: str | None = None
     author: dict[str, object] | None = None
+
+    @field_validator("content_url")
+    @classmethod
+    def safe_download_url(cls, value: str | None) -> str | None:
+        return value if value and origin(value) and "\\" not in value else None
 
 
 class Issue(RedmineModel):

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+from app.infrastructure.configuration.identity_policy import validate_identity_configuration
 from app.infrastructure.configuration.settings import Settings, load_yaml_config
 
 
@@ -22,12 +23,16 @@ class ConfigManager:
         values = load_yaml_config(selected_file)
         values.update(environment.model_dump(exclude_unset=True))
         values["config_file"] = selected_file
-        if environment.redmine_api_key:
+        if "redmine_api_key" in environment.model_fields_set:
             values["redmine_api_key"] = environment.redmine_api_key
-        if environment.identity_session_secret:
+        if "identity_session_secret" in environment.model_fields_set:
             values["identity_session_secret"] = environment.identity_session_secret
+        if "identity_proxy_secret" in environment.model_fields_set:
+            values["identity_proxy_secret"] = environment.identity_proxy_secret
         command_line_values = {
             key: value for key, value in (overrides or {}).items() if value is not None
         }
         values.update(command_line_values)
-        return Settings.model_validate(values)
+        settings = Settings.model_validate(values)
+        validate_identity_configuration(settings)
+        return settings

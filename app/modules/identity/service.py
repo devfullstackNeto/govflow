@@ -7,18 +7,18 @@ import binascii
 import hashlib
 import hmac
 import json
-import logging
+import re
 import time
 from dataclasses import dataclass
+from ipaddress import ip_address
 from pathlib import Path
 
 import httpx
 from fastapi import Request
 
+from app.infrastructure.configuration.identity_policy import proxy_networks
 from app.infrastructure.parsers import parse_yaml_file
 from app.modules.identity.authorization import CurrentUser, DemoRole, ProjectRoleAssignment
-
-LOGGER = logging.getLogger("govflow.identity")
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,8 @@ class IdentityClaim:
 class IdentityResolution:
     user: CurrentUser
     session_token: str | None = None
+    reason: str | None = None
+    clear_session: bool = False
 
 
 class IdentitySessionCodec:
@@ -49,7 +51,7 @@ class IdentitySessionCodec:
         return f"{body.decode('ascii')}.{signature.decode('ascii')}"
 
     def decode(self, token: str | None) -> IdentityClaim | None:
-        if not token or "." not in token:
+        if not token or len(token) > 4096 or "." not in token:
             return None
         try:
             body, supplied_signature = token.split(".", 1)
@@ -78,9 +80,25 @@ class TrustedHeaderIdentityProvider:
             return None
         if not getattr(self._settings, "identity_trusted_proxy", False):
             return None
+        try:
+            peer = ip_address(request.client.host) if request.client else None
+            networks = proxy_networks(getattr(self._settings, "identity_proxy_networks", ""))
+        except ValueError:
+            return None
+        if peer is None or not any(peer in network for network in networks):
+            return None
+        expected = getattr(self._settings, "identity_proxy_secret", None) or ""
+        proof = request.headers.getlist("X-GovFlow-Proxy-Proof")
+        if (
+            not expected or len(proof) != 1 or len(proof[0]) > 512
+            or not hmac.compare_digest(expected.encode(), proof[0].encode())
+        ):
+            return None
         header = getattr(self._settings, "identity_header_login", "X-Forwarded-User")
-        login = request.headers.get(header, "").strip()
-        return IdentityClaim(login) if login else None
+        values = request.headers.getlist(header)
+        if len(values) != 1 or not re.fullmatch(r"[^\s,\x00-\x1f\x7f]{1,128}", values[0]):
+            return None
+        return IdentityClaim(values[0])
 
 
 class IdentityService:
@@ -112,8 +130,8 @@ class IdentityService:
             getattr(self._settings, "identity_provider", "disabled") == "trusted_headers"
             and getattr(self._settings, "identity_trusted_proxy", False)
         )
-        if not secret or not provider_enabled or reader is None:
-            return IdentityResolution(self.anonymous())
+        if not secret or not provider_enabled:
+            return IdentityResolution(self.anonymous(), reason="provider_disabled")
 
         ttl = int(getattr(self._settings, "identity_session_ttl", 8 * 60 * 60))
         codec = IdentitySessionCodec(secret, ttl)
@@ -123,36 +141,54 @@ class IdentityService:
             "govflow_identity_session",
         )
         proxy_claim = TrustedHeaderIdentityProvider(self._settings).authenticate(request)
+        cookie = request.cookies.get(cookie_name)
         if proxy_claim is None:
-            return IdentityResolution(self.anonymous())
-        claim = codec.decode(request.cookies.get(cookie_name))
-        new_session = None
-        if claim is None or claim.login.casefold() != proxy_claim.login.casefold():
-            claim = proxy_claim
-            new_session = codec.encode(claim)
+            return IdentityResolution(
+                self.anonymous(), reason="proxy_claim_denied", clear_session=cookie is not None
+            )
+        if cookie is not None:
+            claim = codec.decode(cookie)
+            if claim is None or claim.login.casefold() != proxy_claim.login.casefold():
+                return IdentityResolution(
+                    self.anonymous(), reason="session_rejected", clear_session=True
+                )
+        claim = proxy_claim
+        if reader is None:
+            return IdentityResolution(self.anonymous(), reason="identity_unavailable")
 
         try:
-            catalog_user = next(
+            matches = [
                 user
                 for user in reader.users()
                 if str(getattr(user, "login", "")).casefold() == claim.login.casefold()
-            )
+            ]
+            if len(matches) != 1:
+                return IdentityResolution(
+                    self.anonymous(), reason="identity_unlinked", clear_session=cookie is not None
+                )
+            catalog_user = matches[0]
             details = reader.user(int(catalog_user.id))
+            user_id = int(details.id)
+            if user_id <= 0 or user_id != int(catalog_user.id) or (
+                str(details.login).casefold() != claim.login.casefold()
+            ):
+                return IdentityResolution(
+                    self.anonymous(), reason="identity_mismatch", clear_session=cookie is not None
+                )
         except (
             AttributeError,
             httpx.HTTPError,
             KeyError,
-            StopIteration,
             TypeError,
             ValueError,
-        ) as error:
-            LOGGER.warning("Identidade não vinculada ao Redmine: %s", type(error).__name__)
-            return IdentityResolution(self.anonymous())
-        if getattr(details, "status", None) not in (None, 1):
-            LOGGER.warning("Identidade não vinculada ao Redmine: usuário inativo.")
-            return IdentityResolution(self.anonymous())
+        ):
+            return IdentityResolution(self.anonymous(), reason="identity_unavailable")
+        if getattr(details, "status", None) != 1:
+            return IdentityResolution(
+                self.anonymous(), reason="identity_inactive", clear_session=cookie is not None
+            )
 
-        assignments = []
+        roles_by_project: dict[int, set[DemoRole]] = {}
         for membership in getattr(details, "memberships", None) or []:
             project = getattr(membership, "project", None) or {}
             project_id = project.get("id") if isinstance(project, dict) else None
@@ -161,8 +197,16 @@ class IdentityService:
                 for role in getattr(membership, "roles", None) or []
                 if (mapped := self._role_mapping.get(str(getattr(role, "name", "")).casefold()))
             )
-            if project_id and roles:
-                assignments.append(ProjectRoleAssignment(int(project_id), roles))
+            if type(project_id) is int and project_id > 0 and roles:
+                roles_by_project.setdefault(project_id, set()).update(roles)
+        assignments = tuple(
+            ProjectRoleAssignment(identifier, frozenset(roles))
+            for identifier, roles in roles_by_project.items()
+        )
+        if not assignments:
+            return IdentityResolution(
+                self.anonymous(), reason="membership_missing", clear_session=cookie is not None
+            )
         all_roles = {role for assignment in assignments for role in assignment.roles}
         primary = next(
             (role for role in self._PRECEDENCE if role in all_roles),
@@ -179,12 +223,12 @@ class IdentityService:
                 role=primary,
                 demo=False,
                 authenticated=True,
-                redmine_user_id=int(details.id),
+                redmine_user_id=user_id,
                 login=str(details.login),
                 email=getattr(details, "mail", None),
-                project_roles=tuple(assignments),
+                project_roles=assignments,
             ),
-            new_session,
+            codec.encode(claim) if cookie is None else None,
         )
 
     @staticmethod

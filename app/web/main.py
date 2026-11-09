@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
@@ -20,6 +21,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.infrastructure.configuration import ConfigManager
+from app.infrastructure.configuration.identity_policy import institutional, origin
 from app.infrastructure.health_check import HealthCheck
 from app.modules.engineering.service import (
     EngineeringService,
@@ -27,6 +29,7 @@ from app.modules.engineering.service import (
 )
 from app.modules.governance import GovernanceService
 from app.modules.identity import AuthorizationService, CurrentUser, DemoRole, IdentityService
+from app.modules.identity.service import TrustedHeaderIdentityProvider
 from app.modules.redmine.admin import AdminDoctor
 from app.modules.redmine.application.command_service import RedmineCommandService
 from app.modules.redmine.application.demand_service import CreateDemandUseCase
@@ -55,7 +58,7 @@ from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUp
 from app.modules.redmine.providers import RedmineProvider
 from app.modules.redmine.providers.issue_writer import IssueWriter
 from app.web.dto.demand_wizard import DemandClassification, DemandNeed, DemandOrigin
-from app.web.security import csrf_source_allowed
+from app.web.security import UNSAFE_METHODS, csrf_source_allowed, request_host_allowed
 from app.web.services.acceptance_criteria_service import (
     AcceptanceCriteriaService,
     AcceptanceCriteriaValidationError,
@@ -108,7 +111,16 @@ from app.web.services.scoped_redmine_reader import ScopedRedmineReader
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-app = FastAPI(title="GovFlow")
+@asynccontextmanager
+async def _lifespan(_app):
+    try:
+        ConfigManager().load()
+    except Exception:
+        raise RuntimeError("Configuração GovFlow inválida. Execute govflow validate.") from None
+    yield
+
+
+app = FastAPI(title="GovFlow", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 logger = logging.getLogger("govflow.web")
 _demand_project_catalog = DemandProjectCatalogService()
@@ -127,67 +139,94 @@ def _validated_evidence_files(files: object) -> list[EvidenceFile]:
     if not isinstance(files, list):
         return []
     policy = _evidence_policy()
-    raw_files = [
-        (item.filename, item.content_type, item.file.read(policy.max_file_size + 1))
-        for item in files
-        if item.filename
-    ]
+    selected = [item for item in files if item.filename]
+    if len(selected) > policy.max_files:
+        raise EvidenceBatchValidationError({
+            "__batch__": f"Selecione no máximo {policy.max_files} arquivos por operação."
+        })
+    raw_files = []
+    total = 0
+    for item in selected:
+        content = item.file.read(min(policy.max_file_size, policy.max_total_size - total) + 1)
+        total += len(content)
+        if total > policy.max_total_size:
+            raise EvidenceBatchValidationError({
+                "__total__": "O conjunto de arquivos excede o limite total da operação."
+            })
+        raw_files.append((item.filename, item.content_type, content))
     return EvidenceUploadService(policy).validate_many(raw_files)
 
 
 @app.middleware("http")
 async def operational_headers(request: Request, call_next):
-    """Propaga correlação e aplica headers seguros sem registrar dados da requisição."""
-
-    correlation_id = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    """Enforce the configured browser boundary before invoking protected routes."""
+    supplied = request.headers.get("X-Correlation-ID", "")
+    correlation_id = supplied if re.fullmatch(
+        r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", supplied
+    ) else str(uuid.uuid4())
     request.state.correlation_id = correlation_id
-    settings = ConfigManager().load()
-    if not csrf_source_allowed(request, settings):
-        logger.warning(
-            "Requisição de alteração recusada por origem inválida: "
-            "method=%s path=%s correlation=%s",
-            request.method,
-            request.url.path,
-            correlation_id,
-        )
-        response = friendly_http_error(
-            request,
-            StarletteHTTPException(403, "Origem da requisição não confirmada. Atualize a página."),
-        )
-    elif (
-        not request.url.path.startswith(("/health/", "/static/"))
-        and not bool(getattr(settings, "demo_mode", False))
-        and not _current_user(request).authenticated
-    ):
-        logger.warning(
-            "Acesso sem identidade válida: path=%s correlation=%s",
-            request.url.path,
-            correlation_id,
-        )
-        response = HTMLResponse(
-            '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
-            '<main role="alert"><h1>Acesso não autorizado</h1>'
-            '<p>Entre pela identidade institucional para acessar o GovFlow.</p></main></html>',
-            status_code=403,
-        )
+    health = request.url.path in {"/health/live", "/health/ready"}
+    secure = False
+    try:
+        settings = ConfigManager().load()
+    except Exception:
+        settings = None
+    if settings is None:
+        logger.error("event=config_rejected correlation=%s", correlation_id)
+        response = Response("Configuração indisponível.", status_code=503)
+    elif not health and not request_host_allowed(request, settings):
+        logger.warning("event=host_denied correlation=%s", correlation_id)
+        response = Response("Host não autorizado.", status_code=400)
     else:
-        response = await call_next(request)
+        public = origin(getattr(settings, "public_origin", None) or "")
+        if public and not health:
+            request.scope["scheme"] = public[0]
+        secure = request.scope["scheme"] == "https"
+        if not csrf_source_allowed(request, settings):
+            logger.warning("event=csrf_denied correlation=%s", correlation_id)
+            response = Response("Origem da requisição não confirmada.", status_code=403)
+        elif (
+            not health and not request.url.path.startswith("/static/")
+            and not settings.demo_mode and not _current_user(request).authenticated
+        ):
+            reason = getattr(request.state, "identity_failure", "identity_denied")
+            logger.warning("event=%s correlation=%s", reason, correlation_id)
+            status = 503 if reason == "identity_unavailable" else 403
+            response = Response("Acesso institucional indisponível.", status_code=status)
+        else:
+            response = await call_next(request)
+            endpoint = getattr(request.scope.get("route"), "name", "unknown")
+            if response.status_code in {401, 403} or (
+                response.status_code == 404 and endpoint in {"project_cockpit", "notification_open"}
+            ):
+                logger.warning(
+                    "event=access_denied route=%s correlation=%s", endpoint, correlation_id
+                )
+            elif request.method in UNSAFE_METHODS or endpoint == "admin_infrastructure":
+                logger.info(
+                    "event=protected_operation route=%s status=%s correlation=%s",
+                    endpoint, response.status_code, correlation_id,
+                )
     response.headers["X-Correlation-ID"] = correlation_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    identity_token = getattr(request.state, "identity_session_token", None)
-    if identity_token:
-        settings = ConfigManager().load()
-        response.set_cookie(
-            getattr(settings, "identity_session_cookie", "govflow_identity_session"),
-            identity_token,
-            max_age=int(getattr(settings, "identity_session_ttl", 8 * 60 * 60)),
-            httponly=True,
-            secure=request.url.scheme == "https",
-            samesite="lax",
-        )
+    if settings is not None and institutional(settings):
+        response.headers["Cache-Control"] = "no-store"
+        if secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    token = getattr(request.state, "identity_session_token", None)
+    if settings is not None:
+        cookie = getattr(settings, "identity_session_cookie", "govflow_identity_session")
+        if token:
+            response.set_cookie(
+                cookie, token, max_age=getattr(settings, "identity_session_ttl", 8 * 60 * 60),
+                httponly=True, secure=secure, samesite="lax",
+            )
+            logger.info("event=identity_session_issued correlation=%s", correlation_id)
+        elif getattr(request.state, "identity_clear_session", False):
+            response.delete_cookie(cookie, httponly=True, secure=secure, samesite="lax")
     return response
 
 
@@ -271,10 +310,10 @@ def friendly_http_error(request: Request, error: StarletteHTTPException):
 def redmine_http_error(request: Request, error: httpx.HTTPError | json.JSONDecodeError):
     status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
     logger.warning(
-        "Falha de integração Redmine: type=%s status=%s path=%s correlation=%s",
+        "Falha de integração Redmine: type=%s status=%s route=%s correlation=%s",
         type(error).__name__,
         status,
-        request.url.path,
+        getattr(request.scope.get("route"), "name", "unknown"),
         getattr(request.state, "correlation_id", "unknown"),
     )
     if request.url.path.startswith("/api/"):
@@ -358,6 +397,7 @@ def _issue_writer_for(settings: object, user: CurrentUser) -> IssueWriter:
         getattr(settings, "redmine_api_key", None),
         None,
         user.login if user.authenticated and not user.demo else None,
+        user.redmine_user_id if user.authenticated and not user.demo else None,
     )
 
 
@@ -400,6 +440,8 @@ def _notify_new_demand_for_triage(
     """Dispara notificação opcional sem alterar o resultado da criação PDS."""
 
     settings = ConfigManager().load()
+    if not settings.demo_mode:
+        return
     service = DemandEmailService(settings)
     if not service.configured:
         logger.info("Notificação SMTP não executada: configuração indisponível.")
@@ -491,7 +533,7 @@ def _context(
     )
     if refresh_notifications and current_user.authenticated:
         notification_service.refresh_recent(_read_services(request)[0], current_user)
-    top_notifications = notification_service.list_for(current_user, unread_only=True, limit=5)
+    top_notifications, unread_count = _notification_summary(request, notification_service)
     return {
         "request": request,
         "demo_mode": settings.demo_mode,
@@ -502,7 +544,7 @@ def _context(
         "role_experience": RoleExperienceService().for_user(current_user),
         "demo_roles": tuple(DemoRole),
         "top_notifications": top_notifications[:5],
-        "top_notification_count": notification_service.unread_count(current_user),
+        "top_notification_count": unread_count,
         "top_notifications_are_demo": settings.demo_mode,
         **values,
     }
@@ -518,7 +560,11 @@ def select_demo_role(
 
     if not ConfigManager().load().demo_mode:
         raise HTTPException(status_code=403, detail="O simulador está desabilitado.")
-    safe_next_url = next_url if next_url.startswith("/") and not next_url.startswith("//") else "/"
+    safe_next_url = (
+        next_url if next_url.startswith("/") and not next_url.startswith("//")
+        and "\\" not in next_url and all(ord(char) >= 32 for char in next_url)
+        else "/"
+    )
     response = RedirectResponse(safe_next_url, status_code=303)
     response.set_cookie(
         "govflow_demo_role",
@@ -558,8 +604,16 @@ def _current_user(request: Request) -> CurrentUser:
         return cached
     settings = ConfigManager().load()
     if not settings.demo_mode:
-        reader, _, _ = _services()
-        resolution = IdentityService(settings).resolve(request, reader)
+        trusted = TrustedHeaderIdentityProvider(settings).authenticate(request)
+        try:
+            reader = _services()[0] if trusted else None
+            resolution = IdentityService(settings).resolve(request, reader)
+        except (httpx.HTTPError, OSError, ValueError, TypeError):
+            request.state.identity_failure = "identity_unavailable"
+            request.state.current_user = IdentityService.anonymous()
+            return request.state.current_user
+        request.state.identity_failure = resolution.reason
+        request.state.identity_clear_session = resolution.clear_session
         request.state.current_user = resolution.user
         if resolution.session_token:
             request.state.identity_session_token = resolution.session_token
@@ -993,6 +1047,46 @@ def my_work(request: Request):
     )
 
 
+def _notification_visible(request: Request, item) -> bool:
+    user = _current_user(request)
+    if user.demo:
+        return True
+    cache = getattr(request.state, "notification_visibility", None)
+    if cache is None:
+        cache = request.state.notification_visibility = {}
+    journal = item.source.removeprefix("Redmine journal #") if (
+        item.source.startswith("Redmine journal #")
+    ) else None
+    key = item.issue_id, item.project_id, journal
+    if key not in cache:
+        reader, _, _ = _read_services(request)
+        try:
+            cache[key] = reader is not None and reader.can_view_notification_issue(*key)
+        except (
+            httpx.HTTPError, StarletteHTTPException, AttributeError,
+            KeyError, TypeError, ValueError,
+        ):
+            cache[key] = False
+    return cache[key]
+
+
+def _visible_notifications(request: Request, service, **filters):
+    user = _current_user(request)
+    if not user.demo:
+        filters["limit"] = min(filters.get("limit", 50), 50)
+    return tuple(
+        item for item in service.list_for(user, **filters) if _notification_visible(request, item)
+    )
+
+
+def _notification_summary(request: Request, service):
+    user = _current_user(request)
+    if user.demo:
+        return service.list_for(user, unread_only=True, limit=5), service.unread_count(user)
+    items = _visible_notifications(request, service, unread_only=True, limit=50)
+    return items[:5], len(items)
+
+
 @app.get("/activities")
 def activity_center(request: Request):
     service = ProductExperienceService()
@@ -1009,7 +1103,9 @@ def activity_center(request: Request):
         context=_context(
             request,
             activities=service.activities(snapshots),
-            notifications=notifications_service.list_for(user, unread_only=True, limit=20),
+            notifications=_visible_notifications(
+                request, notifications_service, unread_only=True, limit=20
+            ),
         ),
     )
 
@@ -1030,18 +1126,18 @@ def notification_center(
     )
     service.refresh_recent(_read_services(request)[0], user)
     period = period if period in {7, 30, 90} else None
-    items = service.list_for(
-        user, unread_only=view != "all", kind=kind, project_id=project_id,
+    items = _visible_notifications(
+        request, service, unread_only=view != "all", kind=kind, project_id=project_id,
         severity=severity, period_days=period,
     )
-    catalog = service.list_for(user, limit=500)
+    catalog = _visible_notifications(request, service, limit=500)
     return templates.TemplateResponse(
         request=request,
         name="notifications.html",
         context=_context(
             request,
             notifications=items,
-            unread_count=service.unread_count(user),
+            unread_count=_notification_summary(request, service)[1],
             notification_kinds=tuple(sorted({item.kind for item in catalog})),
             notification_projects=tuple(sorted(
                 {(item.project_id, item.project) for item in catalog},
@@ -1061,7 +1157,11 @@ def notification_mark_read(request: Request, notification_id: int):
     service = _notification_service(
         Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
     )
-    if not service.mark_read(_current_user(request), notification_id):
+    user = _current_user(request)
+    item = service.get_for(user, notification_id)
+    if item is None or not _notification_visible(request, item) or not service.mark_read(
+        user, notification_id
+    ):
         raise HTTPException(status_code=404, detail="Notificação não encontrada.")
     return RedirectResponse("/notifications", status_code=303)
 
@@ -1072,7 +1172,12 @@ def notifications_mark_all_read(request: Request):
     service = _notification_service(
         Path(getattr(settings, "notification_store_path", ".govflow/notifications.sqlite3"))
     )
-    service.mark_all_read(_current_user(request))
+    user = _current_user(request)
+    if user.demo:
+        service.mark_all_read(user)
+    else:
+        for item in _visible_notifications(request, service, unread_only=True):
+            service.mark_read(user, item.id)
     return RedirectResponse("/notifications", status_code=303)
 
 
@@ -1084,10 +1189,17 @@ def notification_open(request: Request, notification_id: int):
     )
     user = _current_user(request)
     item = service.get_for(user, notification_id)
-    if item is None:
+    if item is None or not _notification_visible(request, item):
         raise HTTPException(status_code=404, detail="Notificação não encontrada.")
-    service.mark_read(user, notification_id)
-    return RedirectResponse(item.url, status_code=303)
+    # A cross-site navigation may redirect but cannot modify read state.
+    referers = request.headers.getlist("referer")
+    expected = origin(getattr(settings, "public_origin", None) or str(request.url))
+    if (
+        len(referers) == 1 and expected is not None and origin(referers[0]) == expected
+        and request.headers.get("sec-fetch-site") in (None, "same-origin")
+    ):
+        service.mark_read(user, notification_id)
+    return RedirectResponse(f"/demands/{item.issue_id}", status_code=303)
 
 
 def _demand_form_response(
@@ -3152,6 +3264,8 @@ def workflow_demo(request: Request):
 @app.get("/environment")
 def environment(request: Request):
     settings = ConfigManager().load()
+    if institutional(settings) and not AuthorizationService().can(_current_user(request), "admin"):
+        raise HTTPException(status_code=403, detail="Diagnóstico institucional restrito.")
     checks = HealthCheck().run(settings)
     engineering_status = _engineering_service().health_status()
     return templates.TemplateResponse(

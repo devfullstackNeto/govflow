@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     config_file: Path = Field(default=Path("config.yaml"), exclude=True)
     redmine_url: str | None = None
-    redmine_api_key: str | None = Field(default=None, exclude=True)
+    redmine_api_key: str | None = Field(default=None, exclude=True, repr=False)
     redmine_tracker_id: int | None = None
     redmine_tracker_name: str = "Demanda"
     upload_max_file_size: int = 10 * 1024 * 1024
@@ -28,15 +28,19 @@ class Settings(BaseSettings):
     engineering_provider: str = "demo"
     demo_mode: bool = False
     presentation_mode: bool = False
+    environment: Literal["local", "homologation", "production"] = "local"
+    public_origin: str | None = None
     identity_provider: str = "disabled"
     identity_trusted_proxy: bool = False
+    identity_proxy_networks: str = ""
+    identity_proxy_secret: str | None = Field(default=None, exclude=True, repr=False)
     identity_header_login: str = "X-Forwarded-User"
-    identity_session_secret: str | None = Field(default=None, exclude=True)
+    identity_session_secret: str | None = Field(default=None, exclude=True, repr=False)
     identity_session_cookie: str = "govflow_identity_session"
     identity_session_ttl: int = 8 * 60 * 60
     enterprise_architect_model_path: Path | None = Field(default=None, exclude=True)
     enterprise_architect_endpoint: str | None = Field(default=None, exclude=True)
-    enterprise_architect_token: str | None = Field(default=None, exclude=True)
+    enterprise_architect_token: str | None = Field(default=None, exclude=True, repr=False)
     enterprise_architect_timeout: float = 15.0
     enterprise_architect_verify_tls: bool = True
     enterprise_architect_circuit_failures: int = 3
@@ -45,7 +49,7 @@ class Settings(BaseSettings):
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = Field(default=None, exclude=True)
-    smtp_password: str | None = Field(default=None, exclude=True)
+    smtp_password: str | None = Field(default=None, exclude=True, repr=False)
     smtp_from: str | None = None
     smtp_tls: bool = True
     smtp_timeout: float = 5.0

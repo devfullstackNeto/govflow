@@ -19,8 +19,8 @@ class RedmineOperationalDiagnostics:
         self._last_read: str | None = None
         self._last_error: str | None = None
 
-    def record_write(self, issue_id: int, user: str, action: str) -> None:
-        self._last_write = self._event(f"issue={issue_id} user={user} action={action}")
+    def record_write(self, issue_id: int, _user: str, action: str) -> None:
+        self._last_write = self._event(f"issue={issue_id} action={action}")
 
     def record_read(self, issue_id: int) -> None:
         self._last_read = self._event(f"issue={issue_id}")

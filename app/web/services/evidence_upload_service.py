@@ -149,6 +149,7 @@ class EvidenceUploadService:
         if (
             not original
             or Path(original).name != original
+            or any(separator in original for separator in ("/", "\\"))
             or ".." in original
             or any(ord(character) < 32 for character in original)
         ):

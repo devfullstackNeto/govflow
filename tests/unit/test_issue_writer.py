@@ -31,6 +31,8 @@ def test_issue_writer_attributes_real_user_without_exposing_credentials() -> Non
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["X-Redmine-Switch-User"] == "piloto.analista"
         assert request.headers["X-Redmine-API-Key"] == "technical-key"
+        if request.url.path == "/users/current.json":
+            return httpx.Response(200, json={"user": {"id": 27}})
         return httpx.Response(201, json={"issue": {"id": 42}})
 
     client = httpx.Client(
@@ -41,7 +43,7 @@ def test_issue_writer_attributes_real_user_without_exposing_credentials() -> Non
         "https://redmine.example",
         "technical-key",
         client=client,
-        acting_login="piloto.analista",
+        acting_login="piloto.analista", acting_user_id=27,
     )
 
     assert writer.create({"project_id": 1197, "subject": "Demanda"}).id == 42

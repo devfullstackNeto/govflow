@@ -7,6 +7,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.modules.redmine.application.models import CreatedIssue
+from app.modules.redmine.client.actor import verify_actor
 from app.modules.redmine.domain import RedmineIssueCreationError, RedmineIssueUpdateError
 
 logger = logging.getLogger("govflow.redmine.issue_writer")
@@ -29,10 +30,14 @@ class IssueWriter:
         api_key: str | None,
         client: httpx.Client | None = None,
         acting_login: str | None = None,
+        acting_user_id: int | None = None,
     ) -> None:
         headers = {"X-Redmine-API-Key": api_key} if api_key else {}
         if acting_login:
             headers["X-Redmine-Switch-User"] = acting_login
+        self._acting_login = acting_login
+        self._acting_user_id = acting_user_id
+        self._actor_verified = False
         if client is not None:
             client.headers.update(headers)
             self._client = client
@@ -43,8 +48,14 @@ class IssueWriter:
                 timeout=10,
             )
 
+    def _verify_actor(self) -> None:
+        if self._acting_login and not self._actor_verified:
+            verify_actor(self._client, self._acting_login, self._acting_user_id)
+            self._actor_verified = True
+
     def create(self, issue: dict[str, object]) -> CreatedIssue:
         try:
+            self._verify_actor()
             response = self._client.post("/issues.json", json={"issue": issue})
         except httpx.RequestError as error:
             raise self._connection_error(error) from error
@@ -66,6 +77,7 @@ class IssueWriter:
 
     def update(self, issue_id: int, changes: dict[str, object]) -> None:
         try:
+            self._verify_actor()
             response = self._client.put(f"/issues/{issue_id}.json", json={"issue": changes})
         except httpx.RequestError as error:
             failure = RedmineIssueUpdateError(
@@ -94,6 +106,7 @@ class IssueWriter:
             }
         }
         try:
+            self._verify_actor()
             response = self._client.post("/issue_relations.json", json=payload)
         except httpx.RequestError as error:
             failure = RedmineIssueUpdateError(
@@ -121,6 +134,7 @@ class IssueWriter:
         if not content or not filename or any(part in filename for part in ("/", "\\", "..")):
             raise ValueError("Arquivo inválido para anexação.")
         try:
+            self._verify_actor()
             upload = self._client.post(
                 "/uploads.json",
                 params={"filename": filename},

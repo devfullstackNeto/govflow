@@ -8,15 +8,22 @@ from app.modules.identity.service import IdentityService, IdentitySessionCodec
 
 def _request(headers: list[tuple[bytes, bytes]] | None = None, cookie: str | None = None):
     values = list(headers or [])
+    if any(key == b"x-forwarded-user" for key, _ in values):
+        values.append((b"x-govflow-proxy-proof", b"synthetic-proxy-proof"))
     if cookie:
         values.append((b"cookie", f"govflow_identity_session={cookie}".encode()))
-    return Request({"type": "http", "method": "GET", "path": "/", "headers": values})
+    return Request({
+        "type": "http", "method": "GET", "path": "/", "headers": values,
+        "client": ("127.0.0.1", 5000),
+    })
 
 
 def _settings(**values):
     defaults = {
         "identity_provider": "trusted_headers",
         "identity_trusted_proxy": True,
+        "identity_proxy_networks": "127.0.0.1/32",
+        "identity_proxy_secret": "synthetic-proxy-proof",
         "identity_header_login": "X-Forwarded-User",
         "identity_session_secret": "test-session-secret",
         "identity_session_cookie": "govflow_identity_session",
@@ -34,6 +41,7 @@ class Reader:
         assert user_id == 1378
         return SimpleNamespace(
             id=1378,
+            status=1,
             login="piloto.analista",
             firstname="Piloto",
             lastname="Analista Técnico",

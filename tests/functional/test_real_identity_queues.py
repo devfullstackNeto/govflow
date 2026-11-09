@@ -31,6 +31,7 @@ class RealIdentityReader:
         assert user_id == 1378
         return SimpleNamespace(
             id=1378,
+            status=1,
             login="piloto.analista",
             firstname="Piloto",
             lastname="Analista Técnico",
@@ -72,6 +73,8 @@ def _configure(monkeypatch):
         presentation_mode=False,
         identity_provider="trusted_headers",
         identity_trusted_proxy=True,
+        identity_proxy_networks="127.0.0.1/32",
+        identity_proxy_secret="synthetic-proxy-proof",
         identity_header_login="X-Forwarded-User",
         identity_session_secret="test-session-secret",
         identity_session_cookie="govflow_identity_session",
@@ -88,9 +91,11 @@ def _configure(monkeypatch):
 
 def test_real_identity_ignores_demo_cookie_and_drives_personal_queues(monkeypatch) -> None:
     reader = _configure(monkeypatch)
-    client = TestClient(main.app)
+    client = TestClient(main.app, client=("127.0.0.1", 5000))
     client.cookies.set("govflow_demo_role", "Administrador")
-    headers = {"X-Forwarded-User": "piloto.analista"}
+    headers = {
+        "X-Forwarded-User": "piloto.analista", "X-GovFlow-Proxy-Proof": "synthetic-proxy-proof",
+    }
 
     work = client.get("/my-work", headers=headers)
     demands = client.get("/my-demands", headers=headers)
@@ -110,9 +115,11 @@ def test_real_identity_denies_detail_outside_project_membership(monkeypatch) -> 
     reader = _configure(monkeypatch)
     reader.current.project = {"id": 9999, "name": "Outro projeto"}
 
-    response = TestClient(main.app).get(
+    response = TestClient(main.app, client=("127.0.0.1", 5000)).get(
         "/demands/17009",
-        headers={"X-Forwarded-User": "piloto.analista"},
+        headers={
+            "X-Forwarded-User": "piloto.analista", "X-GovFlow-Proxy-Proof": "synthetic-proxy-proof",
+        },
     )
 
     assert response.status_code == 403

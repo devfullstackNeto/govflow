@@ -118,7 +118,10 @@ def test_central_filters_counter_read_and_direct_link(monkeypatch, tmp_path):
     items = service.store.list_for("demo:Analista CSTI")
     first = next(item for item in items if item.issue_id == 17100)
     second = next(item for item in items if item.issue_id == 17101)
-    opened = client.get(f"/notifications/{first.id}/open", follow_redirects=False)
+    opened = client.get(
+        f"/notifications/{first.id}/open", follow_redirects=False,
+        headers={"Referer": "http://testserver/notifications"},
+    )
     assert opened.status_code == 303
     assert opened.headers["location"] == "/demands/17100"
     assert service.unread_count(CurrentUser("Demo", DemoRole.ANALISTA)) == 1

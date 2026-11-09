@@ -28,6 +28,7 @@ class ScopedReader:
         )
         return SimpleNamespace(
             id=user_id,
+            status=1,
             login=login,
             memberships=[
                 SimpleNamespace(project={"id": user_id}, roles=[SimpleNamespace(name=role)])
@@ -86,17 +87,19 @@ class ScopedReader:
 def portal(monkeypatch):
     settings = Settings(
         demo_mode=False, engineering_provider="disabled", identity_provider="trusted_headers",
-        identity_trusted_proxy=True, identity_session_secret="synthetic-test-secret",
+        identity_trusted_proxy=True, identity_proxy_networks="127.0.0.1/32",
+        identity_proxy_secret="synthetic-proxy-proof",
+        identity_session_secret="synthetic-test-secret",
     )
     monkeypatch.setattr(main, "ConfigManager", lambda: SimpleNamespace(load=lambda: settings))
     reader = ScopedReader()
     monkeypatch.setattr(main, "_services", lambda: (reader, None, "http://redmine"))
     monkeypatch.setattr(NotificationService, "refresh_recent", lambda *_args: 0)
-    return TestClient(main.app), reader
+    return TestClient(main.app, client=("127.0.0.1", 5000)), reader
 
 
 def _headers(login="analista"):
-    return {"X-Forwarded-User": login}
+    return {"X-Forwarded-User": login, "X-GovFlow-Proxy-Proof": "synthetic-proxy-proof"}
 
 
 def test_projects_catalog_and_cockpit_isolate_distinct_roles(portal):
@@ -120,6 +123,8 @@ def test_projects_catalog_and_cockpit_isolate_distinct_roles(portal):
     assert set(reader.queries) == {1}
 
     reader.queries.clear()
+    # A different principal must start with a different browser session.
+    client.cookies.clear()
     other = client.get("/projects/escopo-b?tab=demands", headers=_headers("governanca"))
     assert other.status_code == 200
     assert "ASSUNTO-1002" in other.text

@@ -69,7 +69,10 @@ def web() -> None:
 
     import uvicorn
 
-    uvicorn.run("app.web.main:app", host="127.0.0.1", port=8000)
+    uvicorn.run(
+        "app.web.main:app", host="127.0.0.1", port=8000,
+        proxy_headers=False, access_log=False,
+    )
 
 
 @admin_app.command("doctor")
