@@ -76,4 +76,13 @@ class AdminDoctor:
     """Formata o estado da infraestrutura administrativa sem efeitos colaterais."""
 
     def run(self, container: str | None = None) -> ContainerStatus:
-        return ContainerDetector(container).detect()
+        try:
+            return ContainerDetector(container).detect()
+        except (
+            OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError,
+        ):
+            return ContainerStatus(
+                bool(shutil.which("docker")), None, None, False,
+                "unknown", "unknown", "unknown",
+                "Não foi possível consultar a infraestrutura local.",
+            )

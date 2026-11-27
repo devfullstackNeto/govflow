@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}{% if detail.issue %}Demanda #{{ detail.issue.id }} · {% endif %}GovFlow{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/demands.css?v=20260922-dialog-scroll"><link rel="stylesheet" href="/static/css/project-cockpit.css"><link rel="stylesheet" href="/static/css/process-documents.css"><link rel="stylesheet" href="/static/css/evidence-upload.css"><link rel="stylesheet" href="/static/css/demand-detail-ux.css?v=20260921-transverse"><link rel="stylesheet" href="/static/css/permissions.css?v=sprint23a">{% endblock %}
 {% block breadcrumb %}Detalhe da Demanda{% endblock %}
 {% block content %}
@@ -321,7 +322,7 @@
 <section class="card"><h2>Relações</h2>{% if detail.issue.relations %}<ul>{% for relation in detail.issue.relations %}<li><a href="/demands/{{ relation.issue_id }}">Demanda #{{ relation.issue_id }}</a> · {{ relation.relation_type }}</li>{% endfor %}</ul>{% else %}<p>Nenhuma relação retornada pelo Redmine.</p>{% endif %}</section>
 <section class="card detail-history" id="history"><header class="section-heading"><div><p class="eyebrow">Auditoria</p><h2>Histórico</h2><p>Decisões e alterações registradas na demanda oficial.</p></div></header>{% if detail.workflow and detail.workflow.events %}<ol class="friendly-timeline">{% for event in detail.workflow.events %}<li><span class="timeline-marker" aria-hidden="true"></span><div><strong>Status alterado</strong><p>{{ event.old_status }} → {{ event.new_status }}</p><small><time datetime="{{ event.created_at }}" data-local-date>{{ event.created_at }}</time> · {{ event.user }}</small></div></li>{% endfor %}</ol>{% endif %}{% if detail.issue.journals %}<ol class="journal-timeline">{% for journal in detail.issue.journals %}<li><header><strong>{% if journal.notes %}Registro no histórico{% else %}Alteração técnica{% endif %}</strong><small><time datetime="{{ journal.created_at }}" data-local-date>{{ journal.created_at }}</time> · {{ journal.user }}</small></header>{% if journal.notes %}<p class="journal-note">{{ journal.notes }}</p>{% endif %}{% if journal.changes %}<details class="technical-disclosure"><summary>Ver detalhes técnicos</summary>{% for change in journal.changes %}<code>{{ change }}</code>{% endfor %}</details>{% endif %}</li>{% endfor %}</ol>{% elif not detail.workflow or not detail.workflow.events %}<p>O Redmine não retornou eventos de histórico para esta demanda.</p>{% endif %}</section>
 {% endif %}
-<script src="/static/js/demand_actions.js?v=prioritization-20260915"></script>
+<script src="/static/js/demand_actions.js?v=etapa08"></script>
 <script src="/static/js/evidence_upload.js"></script>
 <script src="/static/js/demand_detail.js?v=sprint17b-detail"></script>
 {% endblock %}

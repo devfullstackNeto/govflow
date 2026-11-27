@@ -41,3 +41,17 @@ Thumbs.db
 .coverage
 tmp/
 output/
+
+# Estado operacional e segredos institucionais
+.env.*
+!.env.example
+config.yaml
+.govflow/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.pfx
+*.p12
+*.pem
+*.key

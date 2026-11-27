@@ -117,7 +117,7 @@ def test_action_script_handles_non_json_response_without_exposing_raw_html() -> 
     assert 'response.headers.get("content-type")' in response.text
     assert "return await response.json()" in response.text
     assert "if (!contentType.includes" in response.text
-    assert "Consulte o diagnóstico ou tente novamente" in response.text
+    assert "Consulte o histórico oficial antes de reenviar" in response.text
     assert 'fetch(form.getAttribute("action")' in response.text
     assert "showRequiredSummary" in response.text
     assert "campo(s) obrigatório(s)" in response.text

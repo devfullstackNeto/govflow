@@ -48,14 +48,15 @@
 @media(max-width:900px){
   .journey-header{grid-template-columns:1fr;display:grid}
   .journey-header>[data-help-open]{justify-self:start}
-  .wizard-stepper{overflow-x:auto;grid-template-columns:repeat(6,minmax(130px,1fr));padding-bottom:8px}
-  .wizard-stepper li:nth-child(n)::after{display:block}
-  .wizard-stepper li:last-child::after{display:none}
+  .wizard-stepper{grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:8px}
+  .wizard-stepper li::after{display:none}
+  .wizard-stepper li strong{overflow-wrap:anywhere}
 }
 @media(max-width:1000px){
   .form-grid,.review-grid,.field-example div{grid-template-columns:1fr}
 }
 @media(max-width:700px){
+  .wizard-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
   .thematic-card,.quality-overview{padding:15px}
   .action-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wizard-actions{position:static}

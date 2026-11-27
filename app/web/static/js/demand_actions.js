@@ -2,7 +2,7 @@
   "use strict";
 
   const FALLBACK_MESSAGE =
-    "Não foi possível concluir a ação. Consulte o diagnóstico ou tente novamente.";
+    "Não foi possível confirmar a ação. Consulte o histórico oficial antes de reenviar.";
   const dialogFor = (action) => document.getElementById(`action-${action}`);
   const actionError = (message) => {
     const error = new Error(message || FALLBACK_MESSAGE);
@@ -213,9 +213,15 @@
   };
 
   const clearServerFieldError = (field) => {
-    if (!field) return;
+    const id = field?.dataset?.serverErrorId;
+    if (!id) return;
     field.removeAttribute("aria-invalid");
-    field.closest("label")?.querySelector(".server-field-error")?.remove();
+    document.getElementById(id)?.remove();
+    const descriptions = (field.getAttribute("aria-describedby") || "")
+      .split(/\s+/).filter((value) => value && value !== id);
+    if (descriptions.length) field.setAttribute("aria-describedby", descriptions.join(" "));
+    else field.removeAttribute("aria-describedby");
+    delete field.dataset.serverErrorId;
   };
 
   const showServerErrors = (form, feedback, payload) => {
@@ -227,13 +233,20 @@
       clearServerFieldError(field);
       field.setAttribute("aria-invalid", "true");
       const hint = document.createElement("small");
+      const label = field.closest("label");
+      if (!label) return;
+      hint.id = `${form.closest("dialog")?.id || "action"}-error-${key}`;
       hint.className = "field-error server-field-error";
       hint.textContent = message;
-      field.closest("label")?.append(hint);
+      label.append(hint);
+      field.dataset.serverErrorId = hint.id;
+      field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), hint.id]
+        .filter(Boolean).join(" "));
       messages.push(message);
     });
     const details = Array.isArray(payload?.details) ? payload.details : [];
-    const summary = [...new Set([payload?.message, ...messages, ...details].filter(Boolean))];
+    const detail = typeof payload?.detail === "string" ? payload.detail : null;
+    const summary = [...new Set([payload?.message, detail, ...messages, ...details].filter(Boolean))];
     feedback.textContent = summary.join(" ") || FALLBACK_MESSAGE;
     feedback.classList.add("is-error");
     feedback.dataset.validationSummary = "server";
@@ -261,6 +274,7 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const submit = form.querySelector('[type="submit"]');
+      if (submit.disabled) return;
       if (!showRequiredSummary(form, feedback)) {
         form.querySelector(":invalid")?.focus();
         return;
@@ -317,6 +331,7 @@
       }
       complementReason(form);
       submit.disabled = true;
+      submit.setAttribute("aria-busy", "true");
       feedback.textContent = "Validando ação…";
       try {
         const formData = new FormData(form);
@@ -330,12 +345,15 @@
         });
         const payload = await readJson(response);
         if (!response.ok || !payload?.ok) {
-          if (payload) {
-            showServerErrors(form, feedback, payload);
-            submit.disabled = false;
-            return;
-          }
-          throw actionError(FALLBACK_MESSAGE);
+          const denied = response.status === 401 || response.status === 403;
+          const conflict = response.status === 409 && payload?.error !== "gate_blocked";
+          const uncertain = response.status >= 500 || response.ok;
+          const fallback = denied ? "A sessão ou a permissão atual não autoriza esta ação."
+            : conflict ? "A demanda foi alterada. Confira o histórico e atualize a página."
+              : uncertain ? FALLBACK_MESSAGE : "A ação foi rejeitada. Revise os dados.";
+          showServerErrors(form, feedback, payload || {message: fallback});
+          submit.disabled = denied || conflict || uncertain;
+          return;
         }
         if (payload.document_warning) {
           feedback.textContent = payload.document_warning;
@@ -359,7 +377,8 @@
             ? error.message
             : FALLBACK_MESSAGE;
         feedback.classList.add("is-error");
-        submit.disabled = false;
+      } finally {
+        submit.removeAttribute("aria-busy");
       }
     });
   });

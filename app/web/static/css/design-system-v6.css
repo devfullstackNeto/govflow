@@ -26,7 +26,7 @@ body { background: var(--v6-canvas); color: var(--v6-ink); }
 .sidebar { background: #102c43; }
 .sidebar-brand { min-height: 72px; }
 .brand-mark { background: #fff; color: var(--v6-brand); }
-.brand-name { font-size: 1.08rem; letter-spacing: -.01em; }
+.sidebar-brand .brand-name { color: #fff; font-size: 1.08rem; letter-spacing: -.01em; }
 .brand-name small { max-width: 150px; margin-top: 3px; line-height: 1.25; }
 .sidebar-nav { scrollbar-width: none; }
 .sidebar-nav a { min-height: 39px; border-radius: 7px; color: #c8d6e1; }
@@ -163,6 +163,41 @@ body { background: var(--v6-canvas); color: var(--v6-ink); }
 .artifact-grid p { margin: 0; color: var(--v6-muted); }
 .artifact-kind { color: var(--v6-brand); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
 .admin-tabs { margin-bottom: 18px; }
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  transform: translateY(calc(-100% - 16px));
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--v6-brand);
+  color: #fff;
+}
+.skip-link:focus { transform: none; }
+.portal-content :is(a, button, input, select, textarea, summary, [tabindex="0"]):focus-visible,
+.skip-link:focus-visible {
+  outline: 3px solid var(--v6-brand);
+  outline-offset: 2px;
+}
+.portal-content .table-scroll:focus-visible { outline-offset: -3px; }
+.portal-content .workflow-step:not(.current):not(.completed) > button > span {
+  color: var(--v6-brand);
+}
+.portal-content :is(section[id], [role="alert"]) { scroll-margin-top: 5rem; }
+@media (max-width: 800px) {
+  .portal-content :is(.project-tabs, .detail-tabs, .admin-tabs) {
+    flex-wrap: wrap;
+    overflow: visible;
+    margin-inline: 0;
+  }
+  .portal-content :is(.project-tabs, .detail-tabs, .admin-tabs) a { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .portal-shell *, .sidebar * { animation-duration: 0.01ms; transition-duration: 0.01ms; }
+}
 .declarative-summary { margin-top: 18px; }
 .declarative-summary > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0; }
 .declarative-summary > div span { display: grid; gap: 2px; padding: 15px; background: #f3f6f8; }

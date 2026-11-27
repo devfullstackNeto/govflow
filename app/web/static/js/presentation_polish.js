@@ -101,6 +101,24 @@
     form.addEventListener("reset", () => requestAnimationFrame(apply));
   };
 
+  document.querySelectorAll("form.management-filters").forEach((form) => {
+    const status = document.createElement("p");
+    status.className = "filter-loading-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.hidden = true;
+    form.append(status);
+    form.addEventListener("submit", () => {
+      form.setAttribute("aria-busy", "true");
+      status.textContent = "Consultando os registros do recorte…";
+      status.hidden = false;
+    });
+    window.addEventListener("pageshow", () => {
+      form.removeAttribute("aria-busy");
+      status.hidden = true;
+    });
+  });
+
   initializeDialogs();
   initializeDetailTabs();
   initializeWorkflowFilters();

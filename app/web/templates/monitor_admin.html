@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Monitor de inatividade · GovFlow{% endblock %}
 {% block breadcrumb %}<a href="/admin/infrastructure">Administração</a> / Monitor{% endblock %}
 {% block content %}
 <header class="v6-page-header"><div><p class="eyebrow">Notificações institucionais</p>
@@ -6,14 +7,22 @@
 <span class="badge">{{ 'Ativo' if version.policy.enabled else 'Desativado' }}</span></header>
 <section class="card"><h2>Política institucional</h2>
 <p>Revisão {{ version.revision }}. Uma nova revisão inicia outra janela de acompanhamento.</p>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<p>Primeiro aviso em {{ version.policy.first_days }} dia(s), com lembrete a cada
+{{ version.policy.repeat_days }} dia(s) {{ 'úteis' if version.policy.business_days else 'corridos' }}.
+{% if version.policy.escalation_after %}Escalonamento após {{ version.policy.escalation_after }} aviso(s) ao responsável, para {{ version.policy.escalation_role.value }}.
+{% else %}Escalonamento desativado.{% endif %}</p>
+<p>Agenda em {{ version.policy.timezone }} a partir de {{ version.policy.schedule_after.strftime('%H:%M') }}.
+O painel lista apenas projetos no escopo autorizado.</p>
+{% if error %}<p class="error" id="monitor-error" role="alert">{{ error }} Recarregue a página se a revisão tiver mudado.</p>{% endif %}
 {% if preview %}<p role="status">Prévia sem gravação. Nenhum alerta imediato. Limites propostos:
 {{ preview.alert_limit }} eventos por ciclo e {{ preview.recipient_daily_limit }} por pessoa ao dia.
 O primeiro aviso respeita o prazo da nova revisão.</p>{% endif %}
 <form method="post" action="/admin/monitor">
-  <input type="hidden" name="revision" value="{{ version.revision }}">
+  <input type="hidden" name="revision" value="{{ form_revision }}">
   <label for="monitor-policy">Configuração JSON</label>
-  <textarea id="monitor-policy" name="policy_json" rows="17" cols="70" required>{{ policy_json }}</textarea>
+  <p id="monitor-policy-help">Use a prévia para validar a configuração antes de salvar.</p>
+  <textarea id="monitor-policy" name="policy_json" rows="17" cols="70" required
+    aria-describedby="monitor-policy-help{% if error %} monitor-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>{{ policy_json }}</textarea>
   <div><button class="button button-secondary" name="operation" value="preview">Prévia</button>
   <button class="button" name="operation" value="save">Salvar política</button></div>
 </form></section>
@@ -24,21 +33,24 @@ O primeiro aviso respeita o prazo da nova revisão.</p>{% endif %}
 </select></label><label>Estado<input name="state" value="{{ state or '' }}"></label>
 <button class="button button-secondary">Filtrar</button></form>
 {% for (project, stage), total in distribution.items() %}<p>#{{ project }} · {{ stage }} · {{ total }}</p>{% endfor %}
-<div class="table-scroll"><table><thead><tr><th>Demanda</th><th>Projeto</th><th>Estado</th>
+<div class="table-scroll" role="region" aria-label="Tabela de demandas observadas" tabindex="0"><table><thead><tr><th>Demanda</th><th>Projeto</th><th>Estado</th>
 <th>Responsável</th><th>Dias sem ação</th><th>Última ação</th><th>Último alerta</th><th>Próximo</th>
 <th>Nível</th><th>Situação</th></tr></thead><tbody>
 {% for item in issues %}<tr><td><a href="/demands/{{ item.issue }}">#{{ item.issue }}</a></td>
 <td>#{{ item.project }}</td><td>{{ item.state }}</td><td>{{ item.owner or 'Sem responsável' }}</td>
-<td>{{ item.age }}</td><td>{{ item.last_action }}</td><td>{{ format_time(item.last_alert) }}</td>
+<td>{{ item.age }}</td><td><time datetime="{{ item.last_action }}" data-local-date>{{ item.last_action }}</time></td><td>{{ format_time(item.last_alert) }}</td>
 <td>{{ item.next_alert or '—' }}</td><td>{{ item.level }}</td><td>{{ item.disposition }}</td></tr>
 {% else %}<tr><td colspan="10">Nenhuma demanda confirmada no recorte.</td></tr>{% endfor %}
 </tbody></table></div></section>
-<section class="card"><h2>Eventos e fila SMTP</h2><div class="table-scroll"><table>
+<section class="card"><h2>Eventos e fila SMTP</h2>
+<p>Um envio incerto exige conferência no relay antes de qualquer novo envio.</p>
+{% set mail_labels = {'queued':'Na fila','leased':'Em verificação','sending':'Em envio','accepted':'Aceita pelo relay','blocked':'Bloqueada','cancelled':'Cancelada','dead':'Falha definitiva','uncertain':'Resultado incerto'} %}
+<div class="table-scroll" role="region" aria-label="Tabela de eventos e fila SMTP" tabindex="0"><table>
 <thead><tr><th>Demanda</th><th>Evento</th><th>Destinatário (ID)</th><th>Data</th>
 <th>SMTP</th><th>Tentativas</th><th>Motivo</th></tr></thead><tbody>
 {% for item in events %}<tr><td><a href="/demands/{{ item.issue }}">#{{ item.issue }}</a></td>
 <td>{{ item.kind }}</td><td>{{ item.recipient }}</td><td>{{ format_time(item.created) }}</td>
-<td>{{ item.status or 'Somente interno' }}</td><td>{{ item.attempts or 0 }}</td>
+<td>{{ mail_labels.get(item.status, item.status or 'Somente interno') }}</td><td>{{ item.attempts or 0 }}</td>
 <td>{{ item.error or '—' }}</td></tr>
 {% else %}<tr><td colspan="7">Nenhum evento no recorte.</td></tr>{% endfor %}
 </tbody></table></div></section>

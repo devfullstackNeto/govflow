@@ -1,3 +1,57 @@
+# GovFlow 1.0.0 — entrega da Sprint 6
+
+Camada de orquestração das demandas de TIC da SEMA/MT, orientada ao Processo de
+Desenvolvimento de Software da SEMA/MT (PDS), versão 2.0, com Redmine como fonte
+oficial dos registros e integração Enterprise Architect por contrato HTTP/Agent.
+
+## Entrega institucional — 27/11/2026
+
+Versão declarada: **1.0.0**. Tag de entrega: **v1.0.0**.
+Repositório privado: <https://github.com/devfullstackNeto/govflow>.
+Release: <https://github.com/devfullstackNeto/govflow/releases/tag/v1.0.0>.
+Acesso depende de autorização do administrador do repositório; esta entrega não
+altera sua visibilidade ou transfere permissões automaticamente.
+
+O desenvolvimento funcional consolidado está disponível para implantação controlada
+e sustentação. A entrega reúne isolamento por projeto e ator, sessão institucional,
+RBAC, jornada PDS, Kanban, Project 360, indicadores, monitor autônomo de inatividade,
+fila SMTP persistente, sondas e recuperação do estado local. Ela não representa
+implantação em produção nem homologação institucional já realizada.
+
+Na conferência de entrega de 27/11/2026, a cópia isolada registrou **479 testes
+aprovados e quatro integrações de escrita ignoradas**. A suíte usa dados sintéticos
+e transportes falsos, sem conexão com sistemas institucionais. Os registros técnicos
+da Sprint conservam também as validações anteriores, datadas e com escopo próprio.
+
+## Instalação e operação
+
+- [Guia de entrega e implantação](docs/operations/sprint6-delivery.md)
+- [Arquitetura consolidada](docs/architecture.md)
+- [Identidade e proxy/IdP](docs/integrations/identity.md)
+- [Redmine e integração EA](docs/integrations/enterprise_architect.md)
+- [Monitor e comunicação](docs/operations/notification-worker.md)
+- [Backup e restauração](docs/operations/backup_restore.md)
+- [Notas da versão](docs/releases/govflow_1_0_0.md)
+
+Os artefatos de instalação conservam as políticas em `configs/` junto à aplicação.
+Execute os serviços com o diretório de trabalho na raiz da distribuição. A wheel
+contém o pacote Python e os ativos; ela isoladamente não instala as políticas
+externas. Utilize o ZIP de instalação e injete os segredos pelo mecanismo aprovado.
+
+As condições de liberação incluem infraestrutura, DNS/TLS, proxy/IdP articulado ao
+LDAP institucional, API e papéis Redmine, Agent/COM/modelo EA, relay e configuração
+da política do monitor. A persistência auxiliar suporta processos no mesmo host e
+disco local. Homologação, capacidade e restauração devem ser aprovadas no destino.
+
+O arquivo `vercel.json` desativa deployments automáticos da integração Git Vercel.
+O workflow CI executa somente qualidade; esta publicação não instala a aplicação.
+
+## Documentação de referência e evolução anterior
+
+Os textos seguintes conservam contexto histórico e procedimentos anteriores.
+Resultados e condições da entrega atual estão identificados acima e nas notas da
+versão; a referência a um piloto histórico não equivale a produção atual da SEMA.
+
 # GovFlow
 
 > Release atual: `1.0.0`. O GovFlow opera sobre o Redmine SEMA consolidado, preservando

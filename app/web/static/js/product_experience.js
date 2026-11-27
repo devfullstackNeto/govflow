@@ -14,7 +14,13 @@
   const tour=document.querySelector('[data-onboarding]'); if (!tour) return;
   const steps=[['Dashboard','Leia indicadores e pontos de atenção.'],['Nova Demanda','Registre necessidades com orientação progressiva.'],['Central de Demandas','Localize e acompanhe o ciclo oficial.'],['Projeto 360º','Aprofunde operação, governança e Engenharia.'],['Governança','Atue sobre gates, checklists e inconsistências.'],['Engenharia','Consulte requisitos e rastreabilidade.']]; let step=0;
   const render=()=>{tour.querySelector('[data-tour-title]').textContent=steps[step][0];tour.querySelector('[data-tour-copy]').textContent=steps[step][1];tour.querySelector('[data-tour-progress]').textContent=`${step+1} de ${steps.length}`};
-  const finish=value=>{tour.hidden=true;localStorage.setItem('govflow-tour',value)};
-  document.querySelector('[data-tour-next]').addEventListener('click',()=>{if(step===steps.length-1)finish('complete');else{step++;render()}});document.querySelector('[data-tour-skip]').addEventListener('click',()=>finish('skipped'));document.querySelector('[data-tour-later]').addEventListener('click',()=>finish('later'));document.querySelector('[data-tour-restart]').addEventListener('click',()=>{step=0;render();tour.hidden=false});
+  let tourReturnFocus = null;
+  const finish = (value) => {
+    tour.hidden = true;
+    localStorage.setItem("govflow-tour", value);
+    const target = tourReturnFocus || document.querySelector(".skip-link");
+    target?.focus();
+  };
+  document.querySelector('[data-tour-next]').addEventListener('click',()=>{if(step===steps.length-1)finish('complete');else{step++;render()}});document.querySelector('[data-tour-skip]').addEventListener('click',()=>finish('skipped'));document.querySelector('[data-tour-later]').addEventListener('click',()=>finish('later'));document.querySelector('[data-tour-restart]').addEventListener('click',(event)=>{tourReturnFocus=event.currentTarget;step=0;render();tour.hidden=false;tour.querySelector('[data-tour-next]').focus()});
   if(!localStorage.getItem('govflow-tour')){render();tour.hidden=false;tour.querySelector('[data-tour-next]').focus()}
 })();

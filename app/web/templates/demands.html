@@ -38,7 +38,7 @@
   </tr>{% endfor %}</tbody>
 </table></div>{% elif center.filters.view == 'kanban' and kanban %}
 <section class="kanban-shell" aria-label="Kanban PDS" data-kanban-board data-preference-key="{{ current_user.storage_key }}" data-kanban-transverse="complementacao,correcao,bloqueada,suspensa">
-  <header class="kanban-heading"><div><p class="eyebrow">Fluxo operacional</p><h2>Kanban PDS</h2><p>As colunas refletem o status confirmado no Redmine. Arrastar inicia a ação institucional; não altera o card diretamente.</p></div><p class="kanban-feedback" role="status" aria-live="polite" data-kanban-feedback>Arraste apenas para uma etapa permitida.</p></header>
+  <header class="kanban-heading"><div><p class="eyebrow">Fluxo operacional</p><h2>Kanban PDS</h2><p>As colunas refletem o status confirmado no Redmine. Use as ações do cartão pelo teclado ou toque. Arrastar para uma etapa permitida abre a confirmação.</p></div><p class="kanban-feedback" role="status" aria-live="polite" aria-atomic="true" data-kanban-feedback>Use as ações disponíveis em cada cartão.</p></header>
   <nav class="kanban-toolbar" aria-label="Configuração da visualização do Kanban">
     <label class="kanban-preset-field"><span>Visão</span><select data-kanban-preset-select><option value="full">Fluxo completo</option><option value="operation">Operação</option><option value="deployment">Implantação e recebimento</option><option value="exceptions">Exceções</option><option value="critical">Gates críticos</option><option value="mine">Minhas pendências</option></select></label>
     <details class="kanban-menu" data-display-menu><summary>Exibição</summary><div class="kanban-menu-panel kanban-display-panel">
@@ -65,5 +65,5 @@
 {% else %}<section class="empty"><h2>Nenhuma demanda encontrada</h2><p>Ajuste os filtros ou registre uma nova demanda.</p><a class="button" href="/demands/new">Nova Demanda</a></section>{% endif %}
 {% if center.filters.view == 'list' and center.total_pages > 1 %}<nav class="pagination" aria-label="Paginação de demandas">{% if center.previous_query %}<a class="button button-secondary" href="/demands?{{ center.previous_query }}">Anterior</a>{% endif %}<span>Página {{ center.filters.page }} de {{ center.total_pages }}</span>{% if center.next_query %}<a class="button" href="/demands?{{ center.next_query }}">Próxima</a>{% endif %}</nav>{% endif %}
 {% endif %}
-<script src="/static/js/kanban.js?v=kanban-estados-transversais-final"></script>
+<script src="/static/js/kanban.js?v=etapa08"></script>
 {% endblock %}

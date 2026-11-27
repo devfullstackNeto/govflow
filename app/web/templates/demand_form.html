@@ -1,7 +1,7 @@
 {% set demand_wizard_page = true %}
 {% extends "base.html" %}
 {% block title %}Nova Demanda · GovFlow{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/wizard-v4.css?v=intake-homologation-20260831"><link rel="stylesheet" href="/static/css/evidence-upload.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/wizard-v4.css?v=etapa08"><link rel="stylesheet" href="/static/css/evidence-upload.css">{% endblock %}
 {% block breadcrumb %}Central de Demandas / Nova Demanda{% endblock %}
 {% block content %}
 {% set data = form_data|default({}) %}{% set errors = validation_errors|default({}) %}{% set requester_options = requesters|default(users|default([])) %}

@@ -209,6 +209,7 @@ async def operational_headers(request: Request, call_next):
     if not liveness:
         try:
             settings = ConfigManager().load()
+            request.state.settings = settings
         except Exception:
             pass
     if liveness:
@@ -475,12 +476,24 @@ def _read_services(request: Request):
     """Keep the technical reader for identity resolution and scope portal reads."""
     services = getattr(request.state, "read_services", None)
     if services is None:
-        reader, writer, base_url = _services()
+        reader, writer, base_url = _request_services(request)
         user = _current_user(request)
         if reader is not None and not user.demo:
             reader = ScopedRedmineReader(reader, user)
         services = request.state.read_services = reader, writer, base_url
     return services
+
+
+def _request_services(request: Request):
+    services = getattr(request.state, "technical_services", None)
+    if services is None:
+        services = request.state.technical_services = _services()
+    return services
+
+
+def _request_settings(request: Request):
+    settings = getattr(request.state, "settings", None)
+    return settings if settings is not None else ConfigManager().load()
 
 
 def _identity_enforced(settings: object) -> bool:
@@ -573,7 +586,7 @@ def _sync_notifications(reader: RedmineReadService | None, issue: object | int) 
 def _context(
     request: Request, *, refresh_notifications: bool = True, **values: object
 ) -> dict[str, object]:
-    settings = ConfigManager().load()
+    settings = _request_settings(request)
     path = request.url.path
     page = (
         "new_demand"
@@ -672,11 +685,11 @@ def _current_user(request: Request) -> CurrentUser:
     cached = getattr(request.state, "current_user", None)
     if cached is not None:
         return cached
-    settings = ConfigManager().load()
+    settings = _request_settings(request)
     if not settings.demo_mode:
         trusted = TrustedHeaderIdentityProvider(settings).authenticate(request)
         try:
-            reader = _services()[0] if trusted else None
+            reader = _request_services(request)[0] if trusted else None
             resolution = IdentityService(settings).resolve(request, reader)
         except (httpx.HTTPError, OSError, ValueError, TypeError):
             request.state.identity_failure = "identity_unavailable"
@@ -1352,7 +1365,7 @@ def _demand_form_response(
 
 def _management(request, reader, filters):
     return ManagementDashboardService().build(
-        reader, _current_user(request), filters, settings=ConfigManager().load(),
+        reader, _current_user(request), filters, settings=_request_settings(request),
     )
 
 
@@ -1391,7 +1404,7 @@ def dashboard(
         context=_context(
             request,
             management=management,
-            health=HealthCheck().run(ConfigManager().load()),
+            health=HealthCheck().run(_request_settings(request)),
             updated_at=datetime.now(CUIABA).strftime("%d/%m/%Y %H:%M"),
             redmine_url=redmine_url,
         ),
@@ -3151,14 +3164,6 @@ def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
         ) from None
     if detail is None:
         raise HTTPException(status_code=404, detail="Projeto não encontrado.")
-    project_dashboard = _management(
-        request,
-        reader,
-        ManagementDashboardFilters(
-            period_days=None,
-            project_id=detail.project.id,
-        ),
-    )
     allowed_tabs = {
         "overview",
         "demands",
@@ -3171,6 +3176,13 @@ def project_cockpit(request: Request, project_id: str, tab: str = "overview"):
         "evidence",
     }
     selected_tab = tab if tab in allowed_tabs else "overview"
+    project_dashboard = None
+    if selected_tab in {"overview", "indicators", "gates", "risks"}:
+        project_dashboard = _management(
+            request,
+            reader,
+            ManagementDashboardFilters(period_days=None, project_id=detail.project.id),
+        )
     return templates.TemplateResponse(
         request=request,
         name="project_detail.html",
@@ -3414,7 +3426,8 @@ def _monitor_admin(request: Request):
 
 
 def _monitor_page(
-    request: Request, store, projects, project_id, state, *, preview=None, error=None,
+    request: Request, store, projects, project_id, state, *,
+    preview=None, error=None, form_text=None, form_revision=None,
 ):
     version = store.policy()
     issues, events = store.dashboard(projects, project_id, state)
@@ -3448,13 +3461,17 @@ def _monitor_page(
         request=request, name="monitor_admin.html",
         context=_context(
             request, refresh_notifications=False,
-            version=version, policy_json=(preview or version.policy).model_dump_json(indent=2),
+            version=version, form_revision=version.revision if form_revision is None
+            else form_revision,
+            policy_json=(preview or version.policy).model_dump_json(indent=2)
+            if form_text is None else form_text,
             issues=issues, events=events, runs=store.operational(projects),
             projects=sorted(projects), project_id=project_id, state=state,
             inactive_count=len(inactive), distribution=distribution,
             preview=preview, error=error,
             format_time=lambda value: (
-                datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds") if value else "—"
+                datetime.fromtimestamp(value, CUIABA).strftime("%d/%m/%Y %H:%M")
+                if value else "—"
             ),
         ),
         status_code=422 if error else 200,
@@ -3482,7 +3499,11 @@ def monitor_update(
         if policy.enabled and (not projects or not (policy.internal or policy.email)):
             raise ValueError("Monitor sem escopo ou canal.")
         if operation == "preview":
-            return _monitor_page(request, store, projects, None, None, preview=policy)
+            if revision != store.policy().revision:
+                raise ValueError("Política desatualizada.")
+            return _monitor_page(
+                request, store, projects, None, None, preview=policy, form_revision=revision,
+            )
         store.save_policy(
             policy, revision, user.redmine_user_id, int(datetime.now(UTC).timestamp())
         )
@@ -3490,5 +3511,6 @@ def monitor_update(
         return _monitor_page(
             request, store, projects, None, None,
             error="Política inválida ou desatualizada. Revise os campos e a revisão.",
+            form_text=policy_json[:65536], form_revision=revision,
         )
     return RedirectResponse("/admin/monitor", status_code=303)

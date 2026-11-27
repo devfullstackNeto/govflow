@@ -400,6 +400,22 @@ def test_admin_scope_and_policy_preview(scenario, monkeypatch):
     )
     assert preview.status_code == 200 and "Prévia sem gravação" in preview.text
     assert worker.store.policy().revision == 1
+    invalid_text = '{"enabled": invalid}'
+    invalid = client.post(
+        "/admin/monitor",
+        data={"revision": 1, "policy_json": invalid_text, "operation": "save"},
+        headers={"Origin": worker.settings.public_origin},
+    )
+    assert invalid.status_code == 422
+    assert "invalid}" in invalid.text and 'aria-invalid="true"' in invalid.text
+    assert worker.store.policy().revision == 1
+    stale = client.post(
+        "/admin/monitor",
+        data={"revision": 0, "policy_json": Policy().model_dump_json(), "operation": "preview"},
+        headers={"Origin": worker.settings.public_origin},
+    )
+    assert stale.status_code == 422 and 'name="revision" value="0"' in stale.text
+    assert worker.store.policy().revision == 1
     monkeypatch.setattr(main, "_current_user", lambda _: CurrentUser("Demo", role))
     assert client.get("/admin/monitor").status_code == 403
 

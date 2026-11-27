@@ -20,6 +20,7 @@
   const loadedTransverseSources = new Set();
   const preferenceKey = `govflow:kanban:v3:${shell.dataset.preferenceKey || "anonymous"}`;
   let dragged = null;
+  let checkingTransition = false;
 
   const presets = {
     full: mainColumns.map((column) => column.dataset.kanbanColumn),
@@ -104,6 +105,7 @@
     const horizontalPosition = scroller.scrollLeft;
     const button = column.querySelector("[data-kanban-column-more]");
     column.dataset.loading = "true";
+    column.setAttribute("aria-busy", "true");
     column.classList.add("is-loading");
     if (button) { button.disabled = true; button.textContent = "Carregando…"; }
     try {
@@ -139,10 +141,15 @@
       scroller.scrollLeft = horizontalPosition;
     } finally {
       column.dataset.loading = "false";
+      column.removeAttribute("aria-busy");
       column.classList.remove("is-loading");
     }
   };
-  const hydrateColumns = (targets) => Promise.allSettled(targets.map((column) => loadColumn(column)));
+  const hydrateColumns = async (targets) => {
+    for (let offset = 0; offset < targets.length; offset += 3) {
+      await Promise.allSettled(targets.slice(offset, offset + 3).map((column) => loadColumn(column)));
+    }
+  };
   const transverseUrl = (source) => {
     const query = new URLSearchParams(window.location.search);
     query.delete("page");
@@ -337,7 +344,7 @@
     const targetLabel = column.dataset.columnLabel;
     const permittedBySnapshot = () => (dragged?.dataset.allowedTargets || "").split(",").filter(Boolean).includes(targetState);
     column.addEventListener("dragover", (event) => {
-      if (!dragged || dragged.dataset.column === targetState) return;
+      if (checkingTransition || !dragged || dragged.dataset.column === targetState) return;
       event.preventDefault();
       const permitted = permittedBySnapshot();
       event.dataTransfer.dropEffect = permitted ? "move" : "none";
@@ -348,7 +355,7 @@
     column.addEventListener("drop", async (event) => {
       event.preventDefault();
       clearTargets();
-      if (!dragged || dragged.dataset.column === targetState) return;
+      if (checkingTransition || !dragged || dragged.dataset.column === targetState) return;
       const card = dragged;
       if (!permittedBySnapshot()) {
         card.classList.add("is-rejected");
@@ -356,6 +363,7 @@
         announce(`A transição para ${targetLabel} não está disponível para o status, papel ou responsabilidade atual.`, true);
         return;
       }
+      checkingTransition = true;
       announce(`Confirmando status, permissão e gate da demanda #${card.dataset.issueId}…`);
       try {
         const query = new URLSearchParams({ target: targetState, from_status: card.dataset.status, from_updated_on: card.dataset.updated });
@@ -371,6 +379,8 @@
         card.classList.add("is-rejected");
         window.setTimeout(() => card.classList.remove("is-rejected"), 450);
         announce(error instanceof Error ? error.message : "Não foi possível validar a movimentação no Redmine.", true);
+      } finally {
+        checkingTransition = false;
       }
     });
   });

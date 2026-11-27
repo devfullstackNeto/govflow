@@ -11,16 +11,17 @@
   <link rel="stylesheet" href="/static/css/ux.css">
   <link rel="stylesheet" href="/static/css/guided-experience.css">
   <link rel="stylesheet" href="/static/css/product-experience.css">
-  <link rel="stylesheet" href="/static/css/design-system-v6.css?v=global-responsive-20260921">
+  <link rel="stylesheet" href="/static/css/design-system-v6.css?v=etapa08">
   <link rel="stylesheet" href="/static/css/presentation-polish.css">
   <link rel="stylesheet" href="/static/css/operational-ux.css?v=20260921-transverse">
   {% block styles %}{% endblock %}
 </head>
 <body{% if demand_wizard_page|default(false) %} class="page-demand-wizard"{% endif %}>
+  <a class="skip-link" href="#conteudo-principal">Ir para o conteúdo</a>
   {% include "layout/sidebar.html" %}
   <div class="portal-shell">
     {% include "layout/navbar.html" %}
-    <main class="portal-content{% if demand_wizard_page|default(false) %} portal-content--full{% endif %}">
+    <main id="conteudo-principal" tabindex="-1" class="portal-content{% if demand_wizard_page|default(false) %} portal-content--full{% endif %}">
       {% include "layout/breadcrumb.html" %}
       {% if not demand_wizard_page|default(false) %}{% include "components/page_help.html" %}{% endif %}
       {% block content %}{% endblock %}
@@ -30,8 +31,8 @@
   {% include "components/command_palette.html" %}
   {% include "components/onboarding.html" %}
   <script src="/static/js/guided_experience.js?v=marco4-20260831"></script>
-  <script src="/static/js/product_experience.js"></script>
-  <script src="/static/js/presentation_polish.js"></script>
+  <script src="/static/js/product_experience.js?v=etapa08"></script>
+  <script src="/static/js/presentation_polish.js?v=etapa08"></script>
   <script src="/static/js/sidebar.js?v=sidebar-area-final-9"></script>
 </body>
 </html>
